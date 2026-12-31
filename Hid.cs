@@ -165,7 +165,7 @@ class HidLink : IDisposable
     }
 
     // Listens without sending anything.
-    public byte[] Wait(int ms, Predicate<byte[]> match)
+    public virtual byte[] Wait(int ms, Predicate<byte[]> match)
     {
         var end = DateTime.UtcNow.AddMilliseconds(ms);
         while (true)

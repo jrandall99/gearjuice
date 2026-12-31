@@ -63,7 +63,10 @@ static class Detect
         run(() => Models.Read(hid, claimed, only));
         if (Wants(only, "hidpp-")) run(() => LogitechHidpp.Read(hid, claimed, only));
         if (Wants(only, "razer-")) run(() => Razer.Read(hid, claimed, only));
+        if (Wants(only, "page-")) run(() => PageMice.Read(hid, claimed, only));
+        if (Wants(only, "shark-")) run(() => AttackShark.Read(hid, claimed, only));
         if (Wants(only, "ps-")) run(() => PlayStation.Read(hid, claimed, only));
+        if (Wants(only, "switch-")) run(() => Nintendo.Read(hid, claimed, only));
         if (Wants(only, "xbox-")) run(() => Xbox.Read());
         if (Wants(only, "bt-")) run(() => Bluetooth.Read());
         if (only == null) run(() => Unreadable(hid, claimed));
@@ -117,7 +120,7 @@ static class Detect
 }
 
 // Devices that need their own request. Each entry is a group of USB IDs that all speak the same way.
-static class Models
+static partial class Models
 {
     delegate Reading Reader(HidLink link, string via);
 
@@ -125,9 +128,13 @@ static class Models
     {
         public string Key, Name; public Kind Kind; public int Vid, Cable, Dongle, Mi = -1, Page; public Reader Read;
         public Predicate<byte[]> Event; // packets the device sends by itself when it is switched on or off
+        public int Size;    // exact length of its requests, where a neighbouring channel would otherwise look the same. 0 is any
+        public bool Named;  // go by our name, as the USB one only describes the dongle
+        public bool Shared; // the dongle takes several kinds of device and does not say which, so it is only listed once something answers
     }
 
     static readonly List<Model> list = Build();
+    static Func<HidInfo, HidLink> open = HidLink.Open; // replaceable for tests
 
     static List<Model> Build()
     {
@@ -169,6 +176,8 @@ static class Models
         l.Add(new Model { Key = "03f0-01b9", Name = "HyperX Alloy Rise 75 Wireless", Kind = Kind.Keyboard, Vid = 0x03F0, Cable = 0x0EB8, Dongle = 0x01B9, Mi = 2, Page = 0xFF90, Read = HyperX });
         l.Add(new Model { Key = "03f0-06bf", Name = "HyperX Pulsefire Saga Pro", Kind = Kind.Mouse, Vid = 0x03F0, Cable = 0x04BF, Dongle = 0x06BF, Page = 0xFF90, Read = HyperX });
         l.Add(new Model { Key = "03f0-08be", Name = "HyperX Cloud Alpha 2 Wireless", Kind = Kind.Headset, Vid = 0x03F0, Dongle = 0x08BE, Mi = 2, Page = 0xFF13, Read = HyperX });
+
+        MoreSteelSeries(l); MoreHyperX(l); Corsair(l); Asus(l); Compx(l); RazerHeadsets(l); // each in its own file
         return l;
     }
 
@@ -189,21 +198,24 @@ static class Models
                 if (pid == 0) continue;
                 var parts = hid.Where(d => d.Is(m.Vid, pid)).ToList();
                 if (parts.Count == 0) continue;
-                claimed.Add(m.Vid << 16 | pid);
+                if (!m.Shared) claimed.Add(m.Vid << 16 | pid);
                 if (f == null)
                 {
                     string own = parts.Select(d => d.Product).FirstOrDefault(p => p != "");
-                    f = new Found { Key = m.Key, Name = own != null && own.Length > 5 ? own : m.Name, Kind = m.Kind, Usb = m.Vid << 16 | pid };
+                    f = new Found { Key = m.Key, Name = !m.Named && own != null && own.Length > 5 ? own : m.Name, Kind = m.Kind, Usb = m.Vid << 16 | pid };
                 }
                 if (f.R != null) continue;
-                foreach (var d in parts.Where(d => d.Out > 1 && (m.Mi < 0 || d.Mi == m.Mi) && (m.Page == 0 ? d.Page >= 0xFF00 : d.Page == m.Page)))
+                foreach (var d in parts.Where(d => d.Out > 1 && (m.Mi < 0 || d.Mi == m.Mi) && (m.Page == 0 ? d.Page >= 0xFF00 : d.Page == m.Page) && (m.Size == 0 || d.Out == m.Size)))
                 {
-                    try { using (var link = HidLink.Open(d)) if (link != null) { var r = m.Read(link, pid == m.Cable ? "cable" : "wireless"); if (r == Reading.Off) f.Off = true; else f.R = r; } }
+                    try { using (var link = open(d)) if (link != null) { var r = m.Read(link, pid == m.Cable ? "cable" : "wireless"); if (r == Reading.Off) f.Off = true; else f.R = r; } }
                     catch (Exception) { } // unplugged mid-read, asleep, access denied: all mean "no reading"
                     if (f.R != null) break;
                 }
             }
-            if (f != null) { if (f.R != null) f.Off = false; yield return f; }
+            if (f == null || m.Shared && f.R == null && only == null) continue;
+            if (f.R != null) f.Off = false;
+            claimed.Add(f.Usb);
+            yield return f;
         }
     }
 
@@ -420,7 +432,7 @@ static class LogitechHidpp
     }
 
     // Typical lithium battery curve, for devices that only report a voltage.
-    static int FromVoltage(int mv)
+    public static int FromVoltage(int mv)
     {
         int[] v = { 3300, 3600, 3700, 3760, 3820, 3920, 4020, 4110, 4190 }, p = { 0, 8, 22, 38, 52, 68, 82, 92, 100 };
         if (mv <= v[0]) return 0;

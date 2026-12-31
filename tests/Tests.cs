@@ -1,6 +1,8 @@
 using System; using System.Collections.Generic; using System.Reflection; using System.Text;
-class Fake : HidLink { public Func<byte[], byte[]> On; public int Asked; public override byte[] Ask(byte[] c, int t, int g, Predicate<byte[]> m) { Asked++; var r = On(c); return r != null && m(r) ? r : null; } }
-static class Tests {
+class Fake : HidLink { public Func<byte[], byte[]> On; public int Asked; public override byte[] Ask(byte[] c, int t, int g, Predicate<byte[]> m) { Asked++; var r = On(c); return r != null && m(r) ? r : null; }
+ // Frames that arrive by themselves, one per call, for devices that are only listened to.
+ public Queue<byte[]> Sent = new Queue<byte[]>(); public override byte[] Wait(int ms, Predicate<byte[]> m) { while (Sent.Count > 0) { var r = Sent.Dequeue(); if (m(r)) return r; } return null; } }
+static partial class Tests {
  static int bad; static void Eq(string n, object got, object want) { bool ok = Equals(got, want); if (!ok) bad++; Console.WriteLine((ok ? "ok   " : "FAIL ") + n + (ok ? "" : "  got " + got + " want " + want)); }
  static object Call(Type t, string m, params object[] a) { return t.GetMethod(m, BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, a); }
  static string Show(object o) { var r = o as Reading; return r == null ? "none" : r == Reading.Off ? "off" : (r.Unknown ? "unknown" : r.Text) + (r.Full ? " full" : r.Charging ? " charging" : ""); }
@@ -122,5 +124,5 @@ static class Tests {
   Eq("ps5 cable", Pad5(true, true, 53, 0x17, 1), "70% charging"); Eq("ps5 bluetooth", Pad5(true, false, 54, 0x08, 0x31), "80%"); Eq("ps4 cable", Pad5(false, true, 30, 0x1B, 1), "100% full"); Eq("ps4 bluetooth", Pad5(false, false, 32, 0x05, 0x11), "50%"); Eq("ps5 short report has no battery", Pad5(true, false, 54, 0x08, 1), "none");
   var bar = new List<Room.Span> { new Room.Span { From = 1300, To = 1900 }, new Room.Span { From = 2500, To = 2900, Tray = true } }; Func<List<Room.Span>, int, int?> put = (t, need) => Room.Place(t, 0, 3000, 2500, need, 10);
   Eq("strip goes left of the clock icons", put(bar, 300), 2190); Eq("or in the biggest space when that is too small", put(bar, 700), 590); bar[1] = new Room.Span { From = 1950, To = 2400, Tray = true }; Eq("or right of them when they were moved", put(bar, 300), 2440); Eq("nowhere when it is full", put(bar, 1400), null); Eq("trusts Windows when nothing can be read", put(new List<Room.Span>(), 300), 2190);
-  HistoryTests(); EngineTests(); System.IO.Directory.Delete(History.Folder, true);
+  DeviceTests(); HistoryTests(); EngineTests(); System.IO.Directory.Delete(History.Folder, true);
   Console.WriteLine(bad == 0 ? "all passed" : bad + " failed"); return bad; } }
