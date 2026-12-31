@@ -34,6 +34,7 @@ static class Art
         string text = r == null ? "?" : r.Label != null ? r.Label.Substring(0, 1) : r.Percent + (Settings.On("Percent") ? "%" : "");
         if (Settings.Get("IconStyle") == 1)
         {
+            if (lightTaskbar && On(body) == Dark) body = Color.FromArgb(body.R * 5 / 9, body.G * 5 / 9, body.B * 5 / 9); // bright numbers need darkening to show on white
             var plain = new Bitmap(size, size);
             Number(plain, text, body, new RectangleF(0, 0, 32, 32), size / 32f);
             return plain;

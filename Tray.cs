@@ -35,7 +35,7 @@ class TrayApp : Form
         CreateHandle(); // hidden window, only here to hear about devices being plugged in
 
         menu.Items.Add("Open Battery Tray", null, (s, e) => OpenWindow());
-        menu.Items.Add("Refresh now", null, (s, e) => engine.RefreshNow());
+        menu.Items.Add("Refresh now", null, (s, e) => engine.DevicesPlugged());
         widgetItem.Click += (s, e) => Settings.Set("Widget", Settings.On("Widget") ? 0 : 1);
         menu.Opening += (s, e) => widgetItem.Checked = Settings.On("Widget");
         menu.Items.Add(widgetItem);
@@ -91,7 +91,7 @@ class TrayApp : Form
     {
         if (window == null) { window = new MainWindow(engine, Quit); window.Closed += (s, e) => window = null; }
         window.Bring();
-        engine.RefreshNow();
+        engine.DevicesPlugged();
     }
 
     void Alert(Device d)
@@ -184,13 +184,24 @@ static class Report
             foreach (var d in g.OrderBy(x => x.Mi).ThenBy(x => x.Page))
                 sb.AppendLine(string.Format("  interface {0}  page {1:X4}  usage {2:X4}  in {3}  out {4}  feature {5}", d.Mi, d.Page, d.Usage, d.In, d.Out, d.Feature));
         }
+        if (LastError != null) sb.AppendLine().AppendLine("Last error: " + LastError);
         return sb.ToString();
+    }
+
+    // Kept for the report instead of closing the app. Only the type and place, as messages can contain folder names.
+    public static string LastError;
+    public static void Error(Exception e)
+    {
+        var at = new System.Diagnostics.StackTrace(e).GetFrames();
+        var mine = at == null ? null : at.Select(f => f.GetMethod()).FirstOrDefault(m => m.DeclaringType != null && m.DeclaringType.Assembly == Assembly.GetExecutingAssembly());
+        LastError = e.GetType().Name + (mine == null ? "" : " in " + mine.DeclaringType.Name + "." + mine.Name);
     }
 }
 
 static class Program
 {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
 
     [STAThread]
     static void Main(string[] a)
@@ -207,10 +218,12 @@ static class Program
         using (new Mutex(true, "BatteryTray-single-instance", out first))
         using (var open = new EventWaitHandle(false, EventResetMode.AutoReset, "BatteryTray-open"))
         {
-            if (!first) { open.Set(); return; } // started again: show the window of the one already running
+            if (!first) { AllowSetForegroundWindow(-1); open.Set(); return; } // started again: show the window of the one already running
             Application.EnableVisualStyles();
-            Application.ThreadException += (s, e) => { };
-            var app = new TrayApp(Settings.FirstRun());
+            Application.ThreadException += (s, e) => Report.Error(e.Exception);
+            bool firstRun = Settings.FirstRun();
+            try { Settings.RepairStartup(); } catch (Exception e) { Report.Error(e); }
+            var app = new TrayApp(firstRun);
             var wait = ThreadPool.RegisterWaitForSingleObject(open, (s, t) => app.OnUi(app.OpenWindow), null, -1, false);
             Application.Run();
             wait.Unregister(null);

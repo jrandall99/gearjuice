@@ -18,7 +18,12 @@ static class Look
     public static readonly string[] Accents = { "#3A6BF0", "#7A5AF0", "#C93F86", "#D9513F", "#0E857C", "#5B6472" };
 
     // Nothing here moves, so the graphics card is not needed. Leaving it out saves well over 100 MB of memory.
-    static Look() { RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly; }
+    static Look()
+    {
+        RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        // Without this, any error in the window or widget would close the whole app.
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException += (s, e) => { Report.Error(e.Exception); e.Handled = true; };
+    }
 
     public static ResourceDictionary Styles()
     {

@@ -105,14 +105,19 @@ static class Hid
     }
 
     // Sends a feature report and reads the answer. Works on mice and keyboards, which Windows will not open for normal reading.
-    public static byte[] FeatureExchange(HidInfo d, byte[] report, int waitMs)
+    // Slow devices are read again after each wait until done says the answer is ready. The request itself is only sent once.
+    public static byte[] FeatureExchange(HidInfo d, byte[] report, int[] waits, Predicate<byte[]> done)
     {
         using (var h = Open(d.Path, false))
         {
             if (h.IsInvalid || !HidD_SetFeature(h, report, report.Length)) return null;
-            Thread.Sleep(waitMs);
-            var b = new byte[report.Length]; b[0] = report[0];
-            return HidD_GetFeature(h, b, b.Length) ? b : null;
+            foreach (int ms in waits)
+            {
+                Thread.Sleep(ms);
+                var b = new byte[report.Length]; b[0] = report[0];
+                if (HidD_GetFeature(h, b, b.Length) && done(b)) return b;
+            }
+            return null;
         }
     }
 }
@@ -174,7 +179,13 @@ class HidLink : IDisposable
         }
     }
 
-    public void Dispose() { if (fs != null) fs.Dispose(); }
+    // Closing cancels the pending read, but .NET keeps it and its handle for good unless it is also ended.
+    public void Dispose()
+    {
+        if (fs == null) return;
+        fs.Dispose();
+        try { if (read.AsyncWaitHandle.WaitOne(1000)) fs.EndRead(read); } catch (Exception) { }
+    }
 }
 
 // Listens to one collection without ever sending, and without using a thread while nothing arrives.

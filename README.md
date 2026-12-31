@@ -11,12 +11,14 @@ There is no standard way for wireless gear to report its battery, so it depends 
 - **Logitech** mice, keyboards and many headsets: these describe themselves, so most models should work
 - **Razer** mice and keyboards: one shared request, so many models should work
 - **SteelSeries, HyperX and Corsair**: known models
-- **PlayStation and Xbox** controllers (Windows only gives a rough level for Xbox)
+- **PlayStation and Xbox** controllers. Windows only gives a rough level for Xbox. PlayStation pads on Bluetooth only share their battery while Steam or a game is using them, so use a cable otherwise
 - **Bluetooth** devices, when Windows knows their battery level
 
 Tested on real hardware so far: SteelSeries Aerox 5 Wireless, HyperX Alloy Rise 75 Wireless and Logitech PRO X 2 LIGHTSPEED. The rest is built from published information and still needs testing.
 
-Anything else is listed on the Devices page as connected but unreadable. The app never sends guesses to a device it does not recognise.
+Anything else is listed on the Devices page as connected but unreadable. Those devices are never sent anything.
+
+The app only ever asks questions and never changes a device's settings. For Logitech and Razer it asks any wireless looking device of that brand whether it has a battery, as there is no model list.
 
 ## Device not showing its battery?
 
@@ -35,8 +37,8 @@ Icons come and go as devices are switched on and off. If a device is on but has 
 
 ## Light on your PC and your batteries
 
-- Each check is one short question every 30 seconds, and one every 5 minutes when nobody is using the PC, so devices can still go to sleep.
-- Devices that are off are only asked through their dongle, which costs them nothing.
+- Each check is a few tiny messages every 30 seconds, or every 5 minutes when nobody is using the PC, which leaves devices free to sleep. General has a gentler setting too.
+- A device that is off is only looked for through its USB dongle, every 12 seconds, so it uses none of its own battery.
 - Measured on one PC: under 0.1% of a single processor core, and about 35 MB of memory, or about 100 MB with the widget or window open.
 
 ## Build
@@ -46,6 +48,10 @@ Needs 64-bit Windows 10 or 11. The compiler is already included in Windows.
     powershell -ExecutionPolicy Bypass -File build.ps1
 
 Then run `BatteryTray.exe`. The first run opens the window and turns on Start with Windows, which you can switch off again. Add `-Test` to the build command to run the checks against simulated devices.
+
+## Removing it
+
+Turn off Start with Windows on the General page, choose Exit, then delete the file. Settings are kept in the registry under `HKEY_CURRENT_USER\Software\BatteryTray`, which can be deleted too.
 
 ## Credits
 

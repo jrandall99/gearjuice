@@ -21,12 +21,12 @@ class MainWindow : Window
     readonly StackPanel page = new StackPanel { Margin = new Thickness(28, 22, 28, 28) };
     readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
     string current = "Devices";
-    bool renaming;
+    TextBox renaming;
 
     public MainWindow(Engine engine, Action quit)
     {
         this.engine = engine; this.quit = quit;
-        Title = "Battery Tray"; Width = 780; Height = 600; MinWidth = 640; MinHeight = 420;
+        Title = "Battery Tray"; Width = 780; Height = 600; MinWidth = 740; MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         FontFamily = Look.Font; FontSize = 13.5; UseLayoutRounding = true;
         Resources = Look.Styles(); Look.Paint(Resources);
@@ -47,7 +47,7 @@ class MainWindow : Window
         {
             string name = n;
             var r = new RadioButton { Content = n, GroupName = "nav", IsChecked = n == current, Style = (Style)Resources["Nav"] };
-            r.Checked += (s, e) => { current = name; renaming = false; Build(); scroll.ScrollToTop(); };
+            r.Checked += (s, e) => { current = name; renaming = null; Build(); scroll.ScrollToTop(); };
             side.Children.Add(r);
         }
         var sideBox = new Border { Width = 184, Child = side }; sideBox.SetResourceReference(Border.BackgroundProperty, "Side");
@@ -69,17 +69,28 @@ class MainWindow : Window
     {
         Look.Paint(Resources);
         var h = new WindowInteropHelper(this).Handle; if (h != IntPtr.Zero) Look.TitleBar(h);
-        if (current == "Devices" && !renaming) Build();
+        if (current == "Devices" && renaming == null) Build();
         else if (current == "Appearance" && preview != null) FillPreview();
     }
 
-    public void Go(string name) { current = name; Build(); }
-
     void Build()
     {
+        // Rebuilding drops keyboard focus, so put it back on the control with the same name.
+        var had = Keyboard.FocusedElement as FrameworkElement; string focus = had != null && page.IsAncestorOf(had) ? AutomationProperties.GetName(had) : "";
         page.Children.Clear(); preview = null;
         page.Children.Add(new TextBlock { Text = current, FontFamily = Look.Display, FontSize = 25, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 16) });
         if (current == "Devices") Devices(); else if (current == "Appearance") Appearance(); else if (current == "Widget") WidgetPage(); else General();
+        if (focus != "") { page.UpdateLayout(); var now = Named(page, focus); if (now != null) now.Focus(); }
+    }
+
+    static FrameworkElement Named(DependencyObject at, string name)
+    {
+        foreach (var c in LogicalTreeHelper.GetChildren(at).OfType<FrameworkElement>())
+        {
+            var hit = AutomationProperties.GetName(c) == name && c.Focusable ? c : Named(c, name);
+            if (hit != null) return hit;
+        }
+        return null;
     }
 
     // ---- Building blocks
@@ -137,12 +148,13 @@ class MainWindow : Window
         b.SetResourceReference(Border.BackgroundProperty, "Bg"); b.SetResourceReference(Border.BorderBrushProperty, "Line"); return b;
     }
 
-    static StackPanel Range(string setting, int min, int max, int step)
+    // moved hears about every change, for sliders that limit each other.
+    static StackPanel Range(string setting, int min, int max, int step, Action<int> moved = null)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal };
         var v = Say(Settings.Get(setting) + "%"); v.Width = 42; v.TextAlignment = TextAlignment.Right;
         var s = new Slider { Minimum = min, Maximum = max, Value = Settings.Get(setting), TickFrequency = step, IsSnapToTickEnabled = true, SmallChange = step, LargeChange = step };
-        s.ValueChanged += (o, e) => { int n = (int)Math.Round(s.Value); v.Text = n + "%"; if (n != Settings.Get(setting)) Settings.Set(setting, n); };
+        s.ValueChanged += (o, e) => { int n = (int)Math.Round(s.Value); v.Text = n + "%"; if (n == Settings.Get(setting)) return; Settings.Set(setting, n); if (moved != null) moved(n); };
         p.Children.Add(s); p.Children.Add(v); return p;
     }
 
@@ -217,13 +229,16 @@ class MainWindow : Window
             level.Children.Add(new TextBlock { Text = d.Last.Label ?? d.Last.Percent + "%", FontFamily = Look.Display, FontSize = 21, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right });
             level.Children.Add(Bar(d.Last.Percent, 96, 5, brush));
             Grid.SetColumn(level, 2); g.Children.Add(level);
-            var show = Toggle(d.Show, v => engine.SetShow(d, v)); show.ToolTip = "Show in the taskbar"; AutomationProperties.SetName(show, "Show " + d.Name + " in the taskbar");
-            Grid.SetColumn(show, 3); g.Children.Add(show);
         }
         else
         {
             var forget = Link("Forget", () => engine.Forget(d)); forget.ToolTip = "Remove from this list. It comes back if it is switched on again."; AutomationProperties.SetName(forget, "Forget " + d.Name);
-            Grid.SetColumn(forget, 3); g.Children.Add(forget);
+            if (Settings.Get("WhenOff") == 1) forget.Margin = new Thickness(0, 0, 12, 0); Grid.SetColumn(forget, 2); g.Children.Add(forget);
+        }
+        if (d.On || Settings.Get("WhenOff") == 1)
+        {
+            var show = Toggle(d.Show, v => engine.SetShow(d, v)); show.ToolTip = "Show in the taskbar"; AutomationProperties.SetName(show, "Show " + d.Name + " in the taskbar");
+            Grid.SetColumn(show, 3); g.Children.Add(show);
         }
         Add(card, g);
     }
@@ -239,14 +254,20 @@ class MainWindow : Window
 
     void Rename(Device d, StackPanel line)
     {
-        renaming = true;
-        var box = new TextBox { Text = d.Name, MaxLength = 40, Width = 230, FontSize = 14 }; bool done = false;
+        var box = new TextBox { Text = d.Name, MaxLength = 40, Width = 230, FontSize = 14, ToolTip = "Leave empty for the original name" }; bool done = false;
+        renaming = box;
         AutomationProperties.SetName(box, "New name for " + d.Name);
-        Action<bool> finish = save => { if (done) return; done = true; renaming = false; if (save) engine.Rename(d, box.Text); else Build(); };
+        Action<bool> finish = save => { if (done) return; done = true; if (renaming == box) renaming = null; else { line.Children.Clear(); line.Children.Add(Say(box.Text.Trim(), "Text", 15)); } if (save) engine.Rename(d, box.Text); else Build(); };
         box.KeyDown += (s, e) => { if (e.Key == Key.Enter) finish(true); else if (e.Key == Key.Escape) finish(false); };
-        box.LostKeyboardFocus += (s, e) => finish(true);
+        // Saving redraws the list, so wait for the mouse button to come up or the click that ended this would be lost.
+        box.LostKeyboardFocus += (s, e) =>
+        {
+            var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            wait.Tick += (o, x) => { if (Forms.Control.MouseButtons != Forms.MouseButtons.None) return; wait.Stop(); if (!box.IsKeyboardFocused) finish(true); };
+            wait.Start();
+        };
         line.Children.Clear(); line.Children.Add(box);
-        var hint = Say("Enter to save. Leave empty for the original name.", "Muted", 11.5); hint.Margin = new Thickness(8, 0, 0, 0); hint.MaxWidth = 170; line.Children.Add(hint);
+        var hint = Say("Enter to save", "Muted", 12); hint.Margin = new Thickness(10, 0, 0, 0); line.Children.Add(hint);
         box.Focus(); box.SelectAll();
     }
 
@@ -289,8 +310,11 @@ class MainWindow : Window
         ColourRow(c, "Charging", null, "ChargingColour");
         ColourRow(c, "Low", null, "LowColour");
         ColourRow(c, "Very low", null, "CriticalColour");
-        Row(c, "Low from", null, Range("LowAt", 5, 60, 5));
-        Row(c, "Very low from", null, Range("CriticalAt", 5, 50, 5));
+        StackPanel low = null, critical = null; // very low can never be above low
+        low = Range("LowAt", 5, 60, 5, n => { var s = (Slider)critical.Children[0]; if (s.Value > n) s.Value = n; });
+        critical = Range("CriticalAt", 5, 50, 5, n => { var s = (Slider)low.Children[0]; if (s.Value < n) s.Value = n; });
+        Row(c, "Low from", null, low);
+        Row(c, "Very low from", null, critical);
     }
 
     StackPanel Swatches()
@@ -347,13 +371,13 @@ class MainWindow : Window
     void General()
     {
         var c = Card(null);
-        Row(c, "Start with Windows", null, Toggle(Settings.Startup, v => Settings.Startup = v));
+        Row(c, "Start with Windows", null, Toggle(Settings.Startup, v => { try { Settings.Startup = v; } catch (Exception e) { Report.Error(e); Build(); } }));
         Row(c, "When a device is off", "It always stays listed on the Devices page", Choice("WhenOff", "Hide its icon", "Keep it in grey"));
         Row(c, "Low battery alerts", "One notification when a device reaches its low level", Toggle("Alerts"));
         Row(c, "How often to check", "Normal is every 30 seconds. All of them slow right down when you are away from the PC.", Choice("Speed", "Quick", "Normal", "Gentle"));
 
         c = Card("About");
-        Row(c, "Battery Tray " + Report.Version, "Free and open source. Not connected to any device maker.", Button("View on GitHub", () => Process.Start(Site)));
+        Row(c, "Battery Tray " + Report.Version, "Free and open source. Not connected to any device maker.", Button("View on GitHub", () => { try { Process.Start(Site); } catch (Exception e) { Report.Error(e); } }));
         Row(c, "Close Battery Tray", "Icons and the widget go until you start it again", Button("Exit", quit));
     }
 }

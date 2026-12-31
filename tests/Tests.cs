@@ -3,55 +3,79 @@ class Fake : HidLink { public Func<byte[], byte[]> On; public int Asked; public 
 static class Tests {
  static int bad; static void Eq(string n, object got, object want) { bool ok = Equals(got, want); if (!ok) bad++; Console.WriteLine((ok ? "ok   " : "FAIL ") + n + (ok ? "" : "  got " + got + " want " + want)); }
  static object Call(Type t, string m, params object[] a) { return t.GetMethod(m, BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, a); }
- static string Show(object o) { var r = o as Reading; return r == null ? "none" : r == Reading.Off ? "off" : r.Text + (r.Full ? " full" : r.Charging ? " charging" : ""); }
+ static string Show(object o) { var r = o as Reading; return r == null ? "none" : r == Reading.Off ? "off" : (r.Unknown ? "unknown" : r.Text) + (r.Full ? " full" : r.Charging ? " charging" : ""); }
  static byte[] Pad(int n, params byte[] b) { Array.Resize(ref b, n); return b; }
- static string Logi(int feature, byte[] battery, string name, byte type) {
-  var k = new Fake { On = c => {
+ static string Logi(int feature, byte[] battery, string name, byte type, Func<byte[], bool> lost = null) {
+  var k = new Fake { On = c => { if (lost != null && lost(c)) return null;
     var r = new byte[20]; Array.Copy(c, r, 4); int fn = c[3] >> 4;
     if (c[2] == 0 && fn == 1) { r[4] = 4; return r; }
     if (c[2] == 0) { int f = c[4] << 8 | c[5]; r[4] = (byte)(f == feature ? 6 : f == 5 ? 3 : 0); return r; }
     if (c[2] == 3) { if (fn == 0) r[4] = (byte)name.Length; if (fn == 1) { var p = Encoding.ASCII.GetBytes(name.Substring(c[4], Math.Min(16, name.Length - c[4]))); p.CopyTo(r, 4); } if (fn == 2) r[4] = type; return r; }
     if (c[2] == 6 && fn == (feature == 0x1004 ? 1 : 0)) { battery.CopyTo(r, 4); return r; } return null; } };
   var dev = Call(typeof(LogitechHidpp), "Identify", k, (byte)1, new HidInfo { Product = "USB Receiver" }); if (dev == null) return "not identified";
-  var g = dev.GetType(); return g.GetField("Kind").GetValue(dev) + " " + g.GetField("Name").GetValue(dev) + " " + Show(Call(typeof(LogitechHidpp), "Battery", k, (byte)1, dev, true)); }
+  var g = dev.GetType(); if ((int)g.GetField("Feature").GetValue(dev) == 0) return "no battery"; return g.GetField("Kind").GetValue(dev) + " " + g.GetField("Name").GetValue(dev) + " " + Show(Call(typeof(LogitechHidpp), "Battery", k, (byte)1, dev, true)); }
  static string M(string method, string via, Func<byte[], byte[]> on) { return Show(Call(typeof(Models), method, new Fake { On = on }, via)); }
  static string Table(string key, params byte[] reply) {
   foreach (var m in (System.Collections.IEnumerable)typeof(Models).GetField("list", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null)) { var t = m.GetType(); if ((string)t.GetField("Key").GetValue(m) == key) return Show(((Delegate)t.GetField("Read").GetValue(m)).DynamicInvoke(new Fake { On = c => Pad(65, reply) }, "wireless")); } return "no model"; }
- static Found F(string state, int pct = 50) { return new Found { Key = "t", Name = "Test mouse", Kind = Kind.Mouse, Off = state == "off", R = state == "on" ? new Reading { Percent = pct, Via = "wireless" } : null }; }
- // Runs the engine against pretend time, so nothing here waits or touches real devices.
+ // Runs the real engine against pretend time and a pretend device, so nothing here waits or touches hardware.
+ class World {
+  public DateTime Now = new DateTime(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc); public string State = "on"; public int Pct = 50, Asked, Full, Alerts; public bool Plugged = true, Listed = true, Hang, Idle, Unknown; public Engine E;
+  public World() {
+   E = new Engine(a => a(), only => { Asked++; if (only == null) Full++; var l = new List<Found>(); if (Plugged && Listed) l.Add(F()); return l; }, a => { if (!Hang) a(); });
+   E.Clock = () => Now; E.Present = usb => Plugged && usb == 7; E.Changed += () => { }; E.Low += d => Alerts++; }
+  Found F() { return new Found { Key = "t", Name = "Test mouse", Kind = Kind.Mouse, Usb = 7, Off = State == "off", R = State == "on" ? new Reading { Percent = Unknown ? 0 : Pct, Unknown = Unknown, Charging = Unknown, Via = "wireless" } : null }; }
+  public Device D { get { foreach (var d in E.Devices) return d; return null; } }
+  public void Run(int secs) { for (int i = 0; i < secs; i += 2) { Now = Now.AddSeconds(2); E.Tick(Now, Idle); } } // the app ticks every 2 seconds
+  public int Until(Func<bool> done) { for (int i = 0; i < 900; i += 2) { if (done()) return i; Run(2); } return -1; } }
+ static void Within(string n, int took, int min, int max) { Eq(n + " (" + took + ", allowed " + min + " to " + max + ")", took >= min && took <= max, true); }
  static void EngineTests() {
-  Settings.AppKey = @"Software\BatteryTrayTest"; Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Settings.AppKey, false);
+  Settings.AppKey = @"Software\BatteryTrayTest"; Settings.RunKey = @"Software\BatteryTrayTest\Run"; Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Settings.AppKey, false);
   try {
-   var t = DateTime.Now; string state = "on"; int pct = 50, asked = 0, alerts = 0; bool plugged = true; var none = new List<Found>();
-   var e = new Engine(a => { }, o => none); e.Changed += () => { }; e.Low += d => alerts++; e.Dispose();
-   Func<Device> dev = () => { foreach (var d in e.Devices) return d; return null; };
-   Action<ICollection<string>> check = only => { asked++; e.Apply(plugged ? new List<Found> { F(state, pct) } : new List<Found>(), only, t); };
-   // Moves time on, answering as the engine would ask: a full round every 30s, and early checks when it wants them.
-   DateTime round = t; Action<int> run = secs => { for (int i = 0; i < secs; i++) { t = t.AddSeconds(1); var d = dev(); if (t >= round) { round = t.AddSeconds(30); check(null); } else if (d != null && d.Plugged && d.Next != DateTime.MinValue && t >= d.Next) check(new[] { "t" }); } };
-   Func<Func<bool>, int> until = done => { for (int i = 0; i < 400; i++) { if (done()) return i; run(1); } return -1; };
-   run(1); Eq("device appears", dev() != null && dev().On, true);
-   int slot = dev().Slot;
-   state = "off"; int s1 = until(() => !dev().On); Eq("clear off is noticed within 35s (took " + s1 + ")", s1 >= 0 && s1 <= 35, true);
-   state = "on"; int s2 = until(() => dev().On); Eq("back on is noticed within 13s (took " + s2 + ")", s2 >= 0 && s2 <= 13, true);
-   run(31); state = "silent"; run(12); state = "on"; run(20); Eq("12s dropout is ignored", dev().On, true);
-   state = "silent"; int s3 = until(() => !dev().On); Eq("silence is noticed within 60s (took " + s3 + ")", s3 >= 20 && s3 <= 60, true);
-   Eq("still listed when off", dev().Plugged && dev().Status.StartsWith("Off or asleep. Last 50%"), true);
-   state = "on"; run(40); plugged = false; int s4 = until(() => !dev().On); Eq("unplugged is noticed within 35s (took " + s4 + ")", s4 >= 0 && s4 <= 35, true); Eq("says not connected", dev().Status.StartsWith("Not connected"), true);
-   plugged = true; run(40); Eq("same icon number after reconnecting", dev().Slot, slot);
-   Settings.Save("Alerts", 1); pct = 29; run(61); Eq("one low alert only", alerts, 1); pct = 80; run(31); pct = 20; run(31); Eq("alerts again after a charge", alerts, 2);
-   e.Rename(dev(), "  My mouse "); Eq("renamed", dev().Name, "My mouse"); Eq("name survives a restart", Restart("Name"), "My mouse"); Eq("last level survives a restart", Restart("Last"), "20%");
-   e.Rename(dev(), ""); Eq("empty name restores the original", dev().Name, "Test mouse");
-   e.Forget(dev()); Eq("forgotten", dev(), null); run(31); Eq("comes back when seen, with a new number", dev() != null && dev().Slot != slot, true);
+   var w = new World(); w.Run(2); Eq("device appears", w.D != null && w.D.On, true); int slot = w.D.Slot;
+   w.State = "off"; Within("clear off is noticed", w.Until(() => !w.D.On), 2, 36);
+   w.State = "on"; Within("back on is noticed", w.Until(() => w.D.On), 2, 14);
+   w.Run(32); w.State = "silent"; w.Run(12); w.State = "on"; w.Run(20); Eq("12s dropout is ignored", w.D.On, true);
+   w.State = "silent"; Within("silence is noticed", w.Until(() => !w.D.On), 24, 64);
+   Eq("still listed when off", w.D.Plugged && w.D.Status.StartsWith("Off or asleep. Last 50%"), true);
+   w.State = "on"; w.Run(40); w.Plugged = false; Within("unplugged is noticed", w.Until(() => !w.D.On), 2, 36); Eq("says not connected", w.D.Status.StartsWith("Not connected"), true);
+   w.Plugged = true; w.Run(40); Eq("same icon number after reconnecting", w.D.Slot, slot);
+   w.Run(60); w.Full = w.Asked = 0; w.Run(600); Within("checks in 10 minutes of use", w.Asked, 19, 21);
+   w.Idle = true; w.Run(600); w.Full = w.Asked = 0; w.Run(3600); Within("checks in an hour away from the PC", w.Asked, 11, 13);
+   w.State = "off"; w.Run(700); w.Asked = 0; w.Run(3600); Within("the same with the device off", w.Asked, 11, 13);
+   w.Idle = false; w.State = "on"; w.Run(2); Eq("catches up at once when someone is back", w.D.On, true);
+   w.Run(60); w.Now = w.Now.AddHours(-1); w.Asked = 0; w.Run(600); Within("checks in 10 minutes after the clock goes back", w.Asked, 19, 21);
+   w.State = "off"; Within("off is still noticed after that", w.Until(() => !w.D.On), 2, 36); w.State = "on"; w.Run(60);
+   w.Listed = false; w.Run(120); Eq("not found but dongle present counts as off, not unplugged", !w.D.On && w.D.Plugged, true); w.Asked = 0; w.Run(120); Eq("and is asked again often", w.Asked >= 9, true); w.Listed = true; Within("so it is quickly back", w.Until(() => w.D.On), 2, 14);
+   w.Hang = true; Within("a call that never returns does not leave old numbers", w.Until(() => !w.D.On), 120, 480); w.Hang = false;
+   w = new World(); w.Run(60); Settings.Save("Alerts", 1); w.Pct = 29; w.Run(120); Eq("one low alert only", w.Alerts, 1); w.Pct = 80; w.Run(32); w.Pct = 20; w.Run(32); Eq("alerts again after a charge", w.Alerts, 2);
+   w.Unknown = true; w.Run(32); Eq("charging without a level keeps the last one", w.D.Status, "20%, charging"); w.Unknown = false; w.Run(32);
+   w.E.Rename(w.D, "  My mouse "); Eq("renamed", w.D.Name, "My mouse"); Eq("name survives a restart", new World().D.Name, "My mouse"); Eq("last level survives a restart", new World().D.Last.Text, "20%");
+   var again = new World { Listed = false }; again.Run(2); Eq("after a restart, an off device with its dongle in is off, not unplugged", again.D.Status.StartsWith("Off or asleep"), true);
+   w.E.Rename(w.D, ""); Eq("empty name restores the original", w.D.Name, "Test mouse");
+   w.State = "off"; w.Run(60); w.E.Forget(w.D); w.Run(120); Eq("forgotten while off stays forgotten", w.D, null); again = new World { State = "off" }; again.Run(60); Eq("also after a restart", again.D, null);
+   w.State = "on"; w.Run(32); Eq("comes back once switched on, with a new number", w.D != null && w.D.Slot != slot, true); w.State = "off"; w.Run(60); Eq("and is then listed when off", w.D != null, true);
    Settings.Save("LowAt", 900); Settings.Save("Accent", "rubbish"); Eq("silly saved number is limited", Settings.Get("LowAt"), 60); Eq("silly saved colour is ignored", Settings.Text("Accent"), "#3A6BF0");
+   Settings.RepairStartup(); Eq("startup stays off if it was off", Settings.Startup, false);
+   using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Settings.RunKey)) { k.SetValue("BatteryTray", "\"C:\\Old\\BatteryTray.exe\""); Settings.RepairStartup(); Eq("startup follows the app when it is moved", k.GetValue("BatteryTray"), "\"" + System.Windows.Forms.Application.ExecutablePath + "\""); }
   } finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Settings.AppKey, false); } }
- static string Restart(string what) { foreach (var d in DeviceStore.All()) return what == "Name" ? d.Name : d.Last.Text; return null; }
+ // A pretend Razer device that checks the request like a real one: right number, right checksum, busy at first.
+ static string RazerRead(byte wants, int busy, byte level, byte failure) {
+  typeof(Razer).GetField("send", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, (Func<HidInfo, byte[], Predicate<byte[]>, byte[]>)((d, q, done) => {
+   byte sum = 0; for (int i = 3; i < 89; i++) sum ^= q[i];
+   for (int i = 0; i < 4; i++) { var r = (byte[])q.Clone(); r[1] = q[2] != wants || sum != q[89] || q[6] != 2 || q[7] != 7 ? (byte)5 : i < busy ? (byte)1 : failure != 0 ? failure : (byte)2; if (r[1] == 2) r[10] = q[8] == 0x80 ? level : q[8] == 0x84 ? (byte)1 : (byte)99; if (done(r)) return r; } return null; }));
+  var hid = new List<HidInfo> { new HidInfo { Vid = 0x1532, Pid = razerPid, Feature = 91, Product = "Razer Test Mouse", Path = "x" } }; foreach (var f in Razer.Read(hid, new HashSet<int>(), null)) return f.Kind + " " + Show(f.R); return "none"; }
+ static int razerPid = 1;
+ static string Pad5(bool five, bool usb, int at, byte value, byte id) { var b = new byte[usb ? 64 : 78]; b[0] = id; for (int i = 1; i < b.Length; i++) b[i] = 0xF9; b[at] = value; return Show(Call(typeof(PlayStation), "Parse", b, five, usb)); }
  static int Main() {
   Eq("logitech unified", Logi(0x1004, new byte[] { 84, 4, 0 }, "G PRO X SUPERLIGHT 2", 3), "Mouse G PRO X SUPERLIGHT 2 84%");
   Eq("logitech unified, levels only", Logi(0x1004, new byte[] { 0, 2, 0 }, "MX Keys", 0), "Keyboard MX Keys Low");
-  Eq("logitech status charging", Logi(0x1000, new byte[] { 50, 30, 1 }, "M720", 3), "Mouse M720 50% charging");
+  Eq("logitech status on battery", Logi(0x1000, new byte[] { 50, 30, 0 }, "M720", 3), "Mouse M720 50%");
+  Eq("logitech status charging has no level", Logi(0x1000, new byte[] { 0, 0, 1 }, "M720", 3), "Mouse M720 unknown charging"); Eq("logitech status fully charged", Logi(0x1000, new byte[] { 0, 0, 3 }, "M720", 3), "Mouse M720 100% full");
+  Eq("logitech lost name packet is not guessed at", Logi(0x1004, new byte[] { 84, 4, 0 }, "G PRO X SUPERLIGHT 2", 3, c => c[2] == 3 && c[3] >> 4 == 1 && c[4] == 16), "not identified");
+  Eq("logitech lost lookup is not guessed at", Logi(0x1004, new byte[] { 84, 4, 0 }, "G PRO X", 3, c => c[2] == 0 && c[5] == 5), "not identified");
   Eq("logitech voltage", Logi(0x1001, new byte[] { 0x0E, 0xEC, 0 }, "G915", 0), "Keyboard G915 about 52%");
   Eq("logitech headset adc charging", Logi(0x1F20, new byte[] { 0x10, 0x5E, 3 }, "G733", 9), "Headset G733 about 100% charging");
-  Eq("logitech wired mouse is skipped", Logi(0x9999, new byte[3], "G502", 3), "not identified");
+  Eq("logitech wired mouse is skipped", Logi(0x9999, new byte[3], "G502", 3), "no battery");
   Eq("steelseries mouse", M("SteelMouse", "wireless", c => Pad(65, 0, 0xD2, 0x0E)), "65%");
   Eq("steelseries mouse charging", M("SteelMouse", "cable", c => Pad(65, 0, 0x92, 0x90)), "75% charging");
   Eq("hyperx keyboard", M("HyperX", "wireless", c => Pad(64, 0x51, 2, 0x61, 0, 0x18, 0, 0xB3, 0x10)), "97%");
@@ -65,5 +89,10 @@ static class Tests {
   Eq("arctis 1", Table("1038-12b3", 6, 0x12, 3, 58), "58%"); Eq("impossible level refused", Table("1038-12b3", 6, 0x12, 3, 200), "none");
   Eq("headset refuses when off", M("ProX2", "wireless", c => Pad(64, 0x51, 5, 0, 0xFF, 3, 0x1A, 0x0B)), "off");
   Eq("nova 7 unanswered model", M("SteelMouse", "wireless", c => null), "none");
+  Eq("pro x 2 on its charging cable", M("ProX2", "cable", c => c[3] == 0 ? Pad(64, 0x51, 6, 0, 0, 0x0A, 4, 0, 2) : c[3] == 4 ? Pad(64, 0x51, 6, 0, 4, 0x0A, 80, 80, 2) : null), "80% charging");
+  Eq("razer, keyboard number", RazerRead(0x9F, 0, 128, 0), "Mouse 50% charging"); razerPid = 2; Eq("razer, slow to answer", RazerRead(0x1F, 3, 255, 0), "Mouse 100% charging");
+  razerPid = 3; Eq("razer, asleep", RazerRead(0x3F, 0, 0, 4), "none"); Eq("razer, found as soon as it wakes", RazerRead(0x3F, 0, 204, 0), "Mouse 80% charging");
+  razerPid = 4; Eq("razer, no battery", RazerRead(0x55, 0, 9, 0), "none"); Eq("razer, not asked again for a while", RazerRead(0x1F, 0, 204, 0), "none"); Razer.Rescan(); Eq("razer, asked again on refresh", RazerRead(0x1F, 0, 204, 0), "Mouse 80% charging");
+  Eq("ps5 cable", Pad5(true, true, 53, 0x17, 1), "70% charging"); Eq("ps5 bluetooth", Pad5(true, false, 54, 0x08, 0x31), "80%"); Eq("ps4 cable", Pad5(false, true, 30, 0x1B, 1), "100% full"); Eq("ps4 bluetooth", Pad5(false, false, 32, 0x05, 0x11), "50%"); Eq("ps5 short report has no battery", Pad5(true, false, 54, 0x08, 1), "none");
   EngineTests();
   Console.WriteLine(bad == 0 ? "all passed" : bad + " failed"); return bad; } }

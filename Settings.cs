@@ -10,7 +10,7 @@ using Microsoft.Win32;
 static class Settings
 {
     public static string AppKey = @"Software\BatteryTray"; // tests point this somewhere else
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    public static string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     // Whole numbers, with their starting values and allowed ranges.
     static readonly Dictionary<string, int[]> numbers = new Dictionary<string, int[]>
@@ -98,9 +98,18 @@ static class Settings
         set
         {
             using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
-                if (value) k.SetValue("BatteryTray", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("BatteryTray", false);
+                if (value) k.SetValue("BatteryTray", Command); else k.DeleteValue("BatteryTray", false);
         }
     }
+
+    // If the app was moved, startup would silently point at nothing.
+    public static void RepairStartup()
+    {
+        using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) if (k == null || k.GetValue("BatteryTray") == null || k.GetValue("BatteryTray") as string == Command) return;
+        Startup = true;
+    }
+
+    static string Command { get { return "\"" + Application.ExecutablePath + "\""; } }
 
     // True the very first time the app runs. Turns startup on once only, so a later choice to turn it off is left alone.
     public static bool FirstRun()
@@ -108,7 +117,9 @@ static class Settings
         using (var app = Registry.CurrentUser.CreateSubKey(AppKey))
         {
             if (app.GetValue("Startup") != null) return false;
-            Startup = true; app.SetValue("Startup", 1);
+            app.SetValue("Startup", 1);
+            try { Startup = true; } catch (Exception) { } // some work PCs block this
+
             return true;
         }
     }
@@ -137,9 +148,9 @@ static class DeviceStore
 
     static Device Read(RegistryKey k, string key, string name, Kind kind)
     {
-        var d = new Device { Key = key, Model = name, Kind = kind, Slot = Int(k, "Slot", 0), Show = Int(k, "Show", 1) == 1, Pinned = k.GetValue("Pinned") is int, Alias = k.GetValue("Alias") as string };
+        var d = new Device { Key = key, Model = name, Kind = kind, Slot = Int(k, "Slot", 0), Show = Int(k, "Show", 1) == 1, Usb = Int(k, "Usb", 0), Pinned = k.GetValue("Pinned") as string == Application.ExecutablePath, Alias = k.GetValue("Alias") as string };
         DateTime at; int pct = Int(k, "LastPercent", -1);
-        if (pct >= 0 && pct <= 100 && DateTime.TryParseExact(k.GetValue("LastAt") as string, "s", CultureInfo.InvariantCulture, DateTimeStyles.None, out at))
+        if (pct >= 0 && pct <= 100 && DateTime.TryParseExact(k.GetValue("LastAt") as string, "s", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out at))
             d.Last = new Reading { Percent = pct, At = at, Label = k.GetValue("LastLabel") as string, Via = "" };
         return d;
     }
@@ -158,6 +169,7 @@ static class DeviceStore
                 next = Math.Max(1, next);
                 k.SetValue("Slot", next); app.SetValue("NextSlot", next + 1);
             }
+            k.DeleteValue("Forgotten", false);
             k.SetValue("Name", f.Name); k.SetValue("Kind", (int)f.Kind);
             return Read(k, f.Key, f.Name, f.Kind);
         }
@@ -169,6 +181,7 @@ static class DeviceStore
     }
 
     public static void SaveShow(Device d) { Set(d, "Show", d.Show ? 1 : 0); }
+    public static void SaveUsb(Device d) { Set(d, "Usb", d.Usb); }
     public static void SaveAlias(Device d) { Set(d, "Alias", d.Alias); }
     public static void SaveModel(Device d) { Set(d, "Name", d.Model); Set(d, "Kind", (int)d.Kind); }
 
@@ -177,9 +190,25 @@ static class DeviceStore
         Set(d, "LastPercent", d.Last.Percent); Set(d, "LastLabel", d.Last.Label); Set(d, "LastAt", d.Last.At.ToString("s", CultureInfo.InvariantCulture));
     }
 
-    public static void Forget(Device d) { Registry.CurrentUser.DeleteSubKeyTree(Root + "\\" + d.Key, false); }
+    // Leaves a marker, so a device that is still plugged in but off does not come straight back.
+    public static void Forget(Device d) { Registry.CurrentUser.DeleteSubKeyTree(Root + "\\" + d.Key, false); Set(d, "Forgotten", 1); }
 
-    // Moves a new icon out of the hidden overflow, once, so later choices in Windows settings are left alone.
+    public static HashSet<string> Forgotten()
+    {
+        using (var all = Registry.CurrentUser.CreateSubKey(Root))
+            return new HashSet<string>(all.GetSubKeyNames().Where(n => { using (var k = all.OpenSubKey(n)) return Int(k, "Forgotten", 0) == 1; }));
+    }
+
+    // Windows writes some folders as an ID, such as {6D80...}\App\App.exe for Program Files.
+    static string Expand(string path)
+    {
+        if (path == null) return "";
+        foreach (var f in new[] { Tuple.Create("{6D809377-6AF0-444B-8957-A3773F02200E}", Environment.SpecialFolder.ProgramFiles), Tuple.Create("{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}", Environment.SpecialFolder.ProgramFilesX86) })
+            if (path.StartsWith(f.Item1, StringComparison.OrdinalIgnoreCase)) return Environment.GetFolderPath(f.Item2) + path.Substring(f.Item1.Length);
+        return path;
+    }
+
+    // Moves a new icon out of the hidden overflow, once for each place the app is run from, so later choices in Windows settings are left alone.
     public static void Pin(Device d)
     {
         if (d.Pinned) return;
@@ -189,9 +218,9 @@ static class DeviceStore
             foreach (var id in root.GetSubKeyNames())
                 using (var k = root.OpenSubKey(id, true))
                 {
-                    if (k == null || Int(k, "UID", -1) != d.Slot || !string.Equals(k.GetValue("ExecutablePath") as string, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (k == null || Int(k, "UID", -1) != d.Slot || !string.Equals(Expand(k.GetValue("ExecutablePath") as string), Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) continue;
                     k.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
-                    d.Pinned = true; Set(d, "Pinned", 1);
+                    d.Pinned = true; Set(d, "Pinned", Application.ExecutablePath);
                     return;
                 }
         }
