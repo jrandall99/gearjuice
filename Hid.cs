@@ -120,6 +120,9 @@ static class Hid
 // An open connection to one collection. Listens on a single pending read for as long as it is open.
 class HidLink : IDisposable
 {
+    // Set while checking a device that is probably off, so its dongle is only asked briefly.
+    [ThreadStatic] public static bool Brief;
+
     readonly FileStream fs;
     readonly HidInfo dev;
     byte[] buf;
@@ -144,6 +147,7 @@ class HidLink : IDisposable
         if (cmd.Length > dev.Out) return null;
         var o = new byte[dev.Out];
         Array.Copy(cmd, o, cmd.Length);
+        if (Brief) tries = Math.Min(tries, 2);
         for (int i = 0; i < tries; i++)
         {
             var w = fs.BeginWrite(o, 0, o.Length, null, null);
@@ -171,4 +175,34 @@ class HidLink : IDisposable
     }
 
     public void Dispose() { if (fs != null) fs.Dispose(); }
+}
+
+// Listens to one collection without ever sending, and without using a thread while nothing arrives.
+class HidListener : IDisposable
+{
+    readonly FileStream fs;
+    readonly byte[] buf;
+    readonly Action<byte[]> heard;
+    volatile bool closed;
+    public readonly string Path;
+    public bool Closed { get { return closed; } }
+
+    public HidListener(HidInfo d, Action<byte[]> onPacket)
+    {
+        Path = d.Path; heard = onPacket; buf = new byte[d.In];
+        var h = Hid.Open(d.Path, true);
+        if (h.IsInvalid) { closed = true; return; }
+        try { fs = new FileStream(h, FileAccess.ReadWrite, 1, true); Next(); }
+        catch (Exception) { Dispose(); }
+    }
+
+    void Next() { fs.BeginRead(buf, 0, buf.Length, Done, null); }
+
+    void Done(IAsyncResult r)
+    {
+        try { fs.EndRead(r); if (closed) return; heard((byte[])buf.Clone()); Next(); }
+        catch (Exception) { Dispose(); } // unplugged, or closed by us
+    }
+
+    public void Dispose() { closed = true; if (fs != null) fs.Dispose(); }
 }

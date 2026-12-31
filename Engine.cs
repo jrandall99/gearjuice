@@ -1,0 +1,204 @@
+// Decides when to ask each device, and whether it is on, off or gone. Knows nothing about icons or windows.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+class Device
+{
+    public string Key, Model, Alias;
+    public Kind Kind;
+    public int Slot;
+    public bool Show = true, Pinned;
+    public Reading Last;
+
+    public bool On;          // answered recently
+    public bool Plugged;     // it, or its dongle, is connected
+    public int Offs, Misses; // unanswered or refused checks in a row
+    public DateTime Next;    // when to ask again, ahead of the normal round
+    public bool Warned;
+
+    public string Name { get { return string.IsNullOrEmpty(Alias) ? Model : Alias; } }
+
+    public string Status
+    {
+        get
+        {
+            if (On) return Last.Text + (Last.Full ? ", fully charged" : Last.Charging ? ", charging" : "");
+            string was = Last == null ? "" : ". Last " + Last.Text + " " + When(Last.At);
+            return (Plugged ? "Off or asleep" : "Not connected") + was;
+        }
+    }
+
+    public static string When(DateTime t)
+    {
+        return t.Date == DateTime.Today ? "at " + t.ToString("HH:mm") : "on " + t.ToString("d MMM");
+    }
+}
+
+class Engine : IDisposable
+{
+    [StructLayout(LayoutKind.Sequential)] struct LastInput { public int Size; public uint Time; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput i);
+
+    static readonly TimeSpan SilentFor = TimeSpan.FromSeconds(25); // wireless links drop out for around 12 seconds now and then
+    static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(5), IdleRound = TimeSpan.FromMinutes(5);
+
+    readonly Action<Action> onUi;
+    readonly Func<ICollection<string>, List<Found>> ask;
+    readonly Dictionary<string, Device> devices = new Dictionary<string, Device>();
+    readonly Dictionary<string, HidListener> listeners = new Dictionary<string, HidListener>();
+    DateTime nextRound = DateTime.MinValue;
+    bool busy, again, wasIdle, disposed;
+
+    public List<Found> Unreadable = new List<Found>();
+    public bool Ready;                        // the first round has finished
+    public event Action Changed;              // something worth redrawing
+    public event Action<Device> Low;
+    public int Checks;                        // for measuring
+
+    // onUi runs an action on the thread that owns the engine. ask is replaceable for tests.
+    public Engine(Action<Action> onUi, Func<ICollection<string>, List<Found>> ask)
+    {
+        this.onUi = onUi; this.ask = ask;
+        foreach (var d in DeviceStore.All()) devices[d.Key] = d;
+    }
+
+    public IEnumerable<Device> Devices { get { return devices.Values.OrderBy(d => d.Slot); } }
+
+    static TimeSpan Round { get { return TimeSpan.FromSeconds(new[] { 15, 30, 120 }[Settings.Get("Speed")]); } }
+    static TimeSpan OffRound { get { return TimeSpan.FromSeconds(new[] { 8, 12, 60 }[Settings.Get("Speed")]); } }
+
+    public static TimeSpan IdleTime()
+    {
+        var i = new LastInput(); i.Size = Marshal.SizeOf(typeof(LastInput));
+        return GetLastInputInfo(ref i) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - i.Time)) : TimeSpan.Zero;
+    }
+
+    // Called every couple of seconds. Costs almost nothing unless a check is due.
+    public void Tick() { Tick(DateTime.Now, IdleTime() > IdleAfter); }
+
+    public void Tick(DateTime now, bool idle)
+    {
+        if (wasIdle && !idle) nextRound = DateTime.MinValue; // someone is back: catch up at once
+        wasIdle = idle;
+        if (busy) return;
+        if (now >= nextRound) { nextRound = now + (idle ? IdleRound : Round); Check(null); return; }
+        // While nobody is at the PC nothing extra is asked, so devices are free to sleep.
+        var due = devices.Values.Where(d => d.Plugged && d.Next != DateTime.MinValue && now >= d.Next && (!idle || d.On)).Select(d => d.Key).ToList();
+        if (due.Count > 0) Check(due);
+    }
+
+    public void RefreshNow() { if (busy) again = true; else { nextRound = DateTime.Now + Round; Check(null); } }
+
+    public void DevicesPlugged() { Detect.Changed(); RefreshNow(); }
+
+    void Check(ICollection<string> only)
+    {
+        busy = true; Checks++;
+        bool brief = only != null && only.All(k => !devices[k].On);
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            List<Found> found = null;
+            HidLink.Brief = brief;
+            try { found = ask(only); } catch (Exception) { } finally { HidLink.Brief = false; }
+            onUi(() =>
+            {
+                busy = false;
+                if (disposed) return;
+                if (found != null) Apply(found, only, DateTime.Now);
+                if (again) { again = false; RefreshNow(); }
+            });
+        });
+    }
+
+    public void Apply(List<Found> found, ICollection<string> only, DateTime now)
+    {
+        bool changed = !Ready;
+        foreach (var f in found.Where(x => x.Readable).OrderBy(x => x.Kind))
+        {
+            Device d;
+            if (!devices.TryGetValue(f.Key, out d)) { d = DeviceStore.Add(f); devices[f.Key] = d; changed = true; }
+            if (d.Model != f.Name || d.Kind != f.Kind) { d.Model = f.Name; d.Kind = f.Kind; DeviceStore.SaveModel(d); changed = true; }
+            changed |= Update(d, f, now);
+        }
+        foreach (var d in devices.Values.Where(x => only == null || only.Contains(x.Key)))
+            if (!found.Any(f => f.Readable && f.Key == d.Key)) changed |= Update(d, null, now);
+        if (only == null)
+        {
+            var others = found.Where(f => !f.Readable).ToList();
+            changed |= !others.Select(f => f.Key).SequenceEqual(Unreadable.Select(f => f.Key));
+            Unreadable = others; Ready = true;
+            Listen();
+        }
+        if (changed && Changed != null) Changed();
+    }
+
+    // Returns true if anything visible changed. f is null when the device was not found at all.
+    bool Update(Device d, Found f, DateTime now)
+    {
+        bool wasOn = d.On, wasPlugged = d.Plugged; var old = d.Last;
+        d.Plugged = f != null;
+        d.Next = DateTime.MinValue;
+        if (f != null && f.R != null)
+        {
+            d.Last = f.R; d.On = true; d.Offs = d.Misses = 0;
+            if (old == null || old.Percent != d.Last.Percent || old.Label != d.Last.Label || now - old.At > TimeSpan.FromMinutes(10)) DeviceStore.SaveLast(d);
+            Warn(d);
+            return !wasOn || !wasPlugged || old == null || old.Percent != d.Last.Percent || old.Label != d.Last.Label || old.Charging != d.Last.Charging || old.Full != d.Last.Full || old.Via != d.Last.Via;
+        }
+        if (f != null && !f.Off) d.Misses++; else d.Offs++;
+        if (d.On)
+        {
+            // A clear "off" or an unplugged dongle only needs confirming once. Silence needs longer, as links drop out briefly.
+            bool gone = d.Offs >= 2 || d.Misses >= 3 && now - d.Last.At >= SilentFor;
+            if (gone) { d.On = false; DeviceStore.SaveLast(d); }
+            else d.Next = now + TimeSpan.FromSeconds(d.Offs > 0 ? 3 : 8);
+        }
+        if (!d.On && d.Plugged) d.Next = now + OffRound;
+        return wasOn != d.On || wasPlugged != d.Plugged;
+    }
+
+    void Warn(Device d)
+    {
+        int low = Settings.Get("LowAt");
+        if (d.Last.Charging || d.Last.Full || d.Last.Percent > low + 5) d.Warned = false;
+        else if (d.Last.Percent <= low && !d.Warned) { d.Warned = true; if (Settings.On("Alerts") && Low != null) Low(d); }
+    }
+
+    // Some dongles announce a device switching on or off, which beats waiting for the next check.
+    void Listen()
+    {
+        var want = Models.Events(Detect.LastHid).ToList();
+        foreach (var path in listeners.Keys.ToList())
+            if (listeners[path].Closed || !want.Any(w => w.Item2.Path == path)) { listeners[path].Dispose(); listeners.Remove(path); }
+        foreach (var w in want)
+        {
+            if (listeners.ContainsKey(w.Item2.Path)) continue;
+            string key = w.Item1; var matters = w.Item3;
+            listeners[w.Item2.Path] = new HidListener(w.Item2, b => { if (matters(b)) onUi(() => Nudge(key)); });
+        }
+    }
+
+    // Asks one device again shortly. A burst of announcements leads to a single check.
+    void Nudge(string key)
+    {
+        Device d;
+        if (!disposed && devices.TryGetValue(key, out d)) { d.Next = DateTime.Now; }
+    }
+
+    public void SetShow(Device d, bool show) { d.Show = show; DeviceStore.SaveShow(d); Changed(); }
+
+    public void Rename(Device d, string name)
+    {
+        name = (name ?? "").Trim();
+        if (name.Length > 40) name = name.Substring(0, 40);
+        d.Alias = name == "" || name == d.Model ? null : name;
+        DeviceStore.SaveAlias(d); Changed();
+    }
+
+    public void Forget(Device d) { devices.Remove(d.Key); DeviceStore.Forget(d); Changed(); }
+
+    public void Dispose() { disposed = true; foreach (var l in listeners.Values) l.Dispose(); listeners.Clear(); }
+}

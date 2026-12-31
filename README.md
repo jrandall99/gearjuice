@@ -16,26 +16,28 @@ There is no standard way for wireless gear to report its battery, so it depends 
 
 Tested on real hardware so far: SteelSeries Aerox 5 Wireless, HyperX Alloy Rise 75 Wireless and Logitech PRO X 2 LIGHTSPEED. The rest is built from published information and still needs testing.
 
-Anything else is listed in the Devices window as connected but unreadable. The app never sends guesses to a device it does not recognise.
+Anything else is listed on the Devices page as connected but unreadable. The app never sends guesses to a device it does not recognise.
 
 ## Device not showing its battery?
 
-Click a Battery Tray icon, choose **Copy device report**, and open an issue with the report. It lists the model details needed to add support, without serial numbers or Bluetooth addresses.
+Open the window, choose **Copy device report**, and open an issue with the report. It lists the model details needed to add support, without serial numbers or Bluetooth addresses.
 
 ## Using it
 
-- Left click an icon to see all devices and choose which ones show.
-- Right click for Refresh now, Start with Windows and Exit.
+Left click an icon to open the window. Right click for a short menu.
 
-| Icon colour | Meaning |
-|---|---|
-| White (dark on a light taskbar) | Normal |
-| Green | Charging |
-| Amber | 30% or below |
-| Red | 15% or below |
-| Grey | No answer for 3 minutes, showing the last known level |
+- **Devices**: everything found, what is off, and a switch for each taskbar icon. Devices can be renamed.
+- **Appearance**: light or dark, accent colour, icon style, % sign, battery colours and the levels that count as low.
+- **Widget**: an optional desktop widget, as a list or a row, on the desktop or above other windows.
+- **General**: start with Windows, low battery alerts, how often to check, and what happens to the icon when a device is off.
 
-If an icon stays grey while the device is on, unplug its USB dongle and plug it back in.
+Icons come and go as devices are switched on and off. If a device is on but has no icon, unplug its USB dongle and plug it back in.
+
+## Light on your PC and your batteries
+
+- Each check is one short question every 30 seconds, and one every 5 minutes when nobody is using the PC, so devices can still go to sleep.
+- Devices that are off are only asked through their dongle, which costs them nothing.
+- Measured on one PC: under 0.1% of a single processor core, and about 35 MB of memory, or about 100 MB with the widget or window open.
 
 ## Build
 
@@ -43,7 +45,7 @@ Needs 64-bit Windows 10 or 11. The compiler is already included in Windows.
 
     powershell -ExecutionPolicy Bypass -File build.ps1
 
-Then run `BatteryTray.exe`. The first run turns on Start with Windows, which you can switch off again. Add `-Test` to the build command to run the checks against simulated devices.
+Then run `BatteryTray.exe`. The first run opens the window and turns on Start with Windows, which you can switch off again. Add `-Test` to the build command to run the checks against simulated devices.
 
 ## Credits
 

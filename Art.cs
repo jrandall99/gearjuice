@@ -5,35 +5,39 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using Microsoft.Win32;
 
 static class Art
 {
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
 
-    static bool LightTaskbar()
+    static readonly Color Dark = Color.FromArgb(18, 20, 26), Grey = Color.FromArgb(128, 132, 142);
+
+    // The colour that says how a battery is doing. Used by the icons, the window and the widget.
+    public static Color Level(Reading r, bool on, bool lightBackground)
     {
-        object v = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0);
-        return v is int && (int)v == 1;
+        if (r == null || !on) return Grey;
+        if (r.Charging || r.Full) return Settings.Colour("ChargingColour");
+        if (r.Percent <= Settings.Get("CriticalAt")) return Settings.Colour("CriticalColour");
+        if (r.Percent <= Settings.Get("LowAt")) return Settings.Colour("LowColour");
+        if (Settings.Text("NormalColour") != "auto") return Settings.Colour("NormalColour");
+        return lightBackground ? Color.FromArgb(38, 40, 46) : Color.FromArgb(246, 247, 250);
     }
 
-    // Solid device shapes with dark numbers, so they stay readable on a see-through taskbar.
+    // Black or white, whichever is easier to read on top.
+    public static Color On(Color c) { return c.R * 0.299 + c.G * 0.587 + c.B * 0.114 > 125 ? Dark : Color.White; }
+
+    // Solid device shapes with contrasting numbers, so they stay readable on a see-through taskbar.
     // All shapes are laid out on a 32 unit grid and scaled to the tray's icon size.
-    public static Bitmap Draw(Kind kind, Reading r, bool live, int size)
+    public static Bitmap Draw(Kind kind, Reading r, bool live, int size, bool lightTaskbar)
     {
-        bool light = LightTaskbar();
-        Color body = light ? Color.FromArgb(38, 40, 46) : Color.FromArgb(246, 247, 250);
-        Color ink = light ? Color.White : Color.FromArgb(18, 20, 26);
-        if (r != null && live)
+        Color body = Level(r, live, lightTaskbar), ink = On(body);
+        string text = r == null ? "?" : r.Label != null ? r.Label.Substring(0, 1) : r.Percent + (Settings.On("Percent") ? "%" : "");
+        if (Settings.Get("IconStyle") == 1)
         {
-            bool tint = true;
-            if (r.Charging || r.Full) body = Color.FromArgb(74, 222, 128);
-            else if (r.Percent <= 15) body = Color.FromArgb(255, 107, 107);
-            else if (r.Percent <= 30) body = Color.FromArgb(255, 190, 70);
-            else tint = false;
-            if (tint) ink = Color.FromArgb(18, 20, 26);
+            var plain = new Bitmap(size, size);
+            Number(plain, text, body, new RectangleF(0, 0, 32, 32), size / 32f);
+            return plain;
         }
-        if (!live) { body = Color.FromArgb(128, 132, 142); ink = Color.FromArgb(24, 26, 32); }
 
         // Shapes are drawn 8 times larger and shrunk for smooth curves. Text is drawn at real size to stay sharp.
         var bmp = new Bitmap(size, size);
@@ -85,8 +89,8 @@ static class Art
                 g.DrawImage(big, new Rectangle(0, 0, size, size));
             }
         }
-        RectangleF area = kind == Kind.Mouse ? new RectangleF(4, 9.3f, 24, 18) : kind == Kind.Keyboard ? new RectangleF(1.5f, 7.2f, 29, 15) : kind == Kind.Controller ? new RectangleF(3, 6, 26, 16) : kind == Kind.Other ? new RectangleF(2, 8, 25, 16) : new RectangleF(5.6f, 9.3f, 20.8f, 18);
-        Number(bmp, r == null ? "?" : r.Label != null ? r.Label.Substring(0, 1) : r.Percent.ToString(), kind == Kind.Headset ? body : ink, area, size / 32f);
+        RectangleF area = kind == Kind.Mouse ? new RectangleF(4, 9.3f, 24, 18) : kind == Kind.Keyboard ? new RectangleF(1.5f, 6.4f, 29, 14.4f) : kind == Kind.Controller ? new RectangleF(3, 6, 26, 16) : kind == Kind.Other ? new RectangleF(2, 8, 25, 16) : new RectangleF(5.6f, 9.3f, 20.8f, 18);
+        Number(bmp, text, kind == Kind.Headset ? body : ink, area, size / 32f);
         return bmp;
     }
 

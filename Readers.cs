@@ -20,6 +20,9 @@ class Reading
 
     public string Text { get { return Label ?? (Estimated ? "about " : "") + Percent + "%"; } }
 
+    // The dongle answered and said that nothing is switched on behind it.
+    public static readonly Reading Off = new Reading { Percent = -1 };
+
     public static Reading Of(int pct, bool charging, bool full, string via)
     {
         if (pct < 0 || pct > 100) return null;
@@ -32,36 +35,46 @@ class Found
     public string Key, Name;
     public Kind Kind;
     public Reading R;       // null when it did not answer
+    public bool Off;        // the dongle said the device is off, rather than staying silent
     public bool Readable = true;
 }
 
 static class Detect
 {
     public static List<HidInfo> LastHid = new List<HidInfo>();
+    static DateTime listed;
+    static volatile bool changed = true;
 
-    public static List<Found> All()
+    // Call when something is plugged in or out. The device list is only rebuilt then, or every 10 minutes as a safety net.
+    public static void Changed() { changed = true; LogitechHidpp.Rescan(); }
+
+    // With `only`, asks just those devices and leaves everything else alone.
+    public static List<Found> All(ICollection<string> only = null)
     {
-        var hid = Hid.All();
-        LastHid = hid;
+        if (changed || DateTime.Now - listed > TimeSpan.FromMinutes(10)) { changed = false; LastHid = Hid.All(); listed = DateTime.Now; }
+        var hid = LastHid;
         var claimed = new HashSet<int>();
         var res = new List<Found>();
         Action<Func<IEnumerable<Found>>> run = f => { try { foreach (var x in f()) Merge(res, x); } catch (Exception) { } };
-        run(() => Models.Read(hid, claimed));
-        run(() => LogitechHidpp.Read(hid, claimed));
-        run(() => Razer.Read(hid, claimed));
-        run(() => PlayStation.Read(hid, claimed));
-        run(() => Xbox.Read());
-        run(() => Bluetooth.Read());
-        run(() => Unreadable(hid, claimed));
+        run(() => Models.Read(hid, claimed, only));
+        if (Wants(only, "hidpp-")) run(() => LogitechHidpp.Read(hid, claimed, only));
+        if (Wants(only, "razer-")) run(() => Razer.Read(hid, claimed, only));
+        if (Wants(only, "ps-")) run(() => PlayStation.Read(hid, claimed, only));
+        if (Wants(only, "xbox-")) run(() => Xbox.Read());
+        if (Wants(only, "bt-")) run(() => Bluetooth.Read());
+        if (only == null) run(() => Unreadable(hid, claimed));
+        else res.RemoveAll(f => !only.Contains(f.Key));
         return res;
     }
+
+    static bool Wants(ICollection<string> only, string prefix) { return only == null || only.Any(k => k.StartsWith(prefix)); }
 
     // The same device can show up twice, such as on its cable and its dongle, or over Bluetooth and HID. Keep whichever answered first.
     static void Merge(List<Found> all, Found x)
     {
         var same = all.Find(a => a.Key == x.Key || (a.Readable && x.Readable && a.Name.Equals(x.Name, StringComparison.OrdinalIgnoreCase)));
         if (same == null) all.Add(x);
-        else if (same.R == null) same.R = x.R;
+        else if (same.R == null) { same.R = x.R; same.Off |= x.Off; }
     }
 
     public static int Id(HidInfo d) { return d.Vid << 16 | d.Pid; }
@@ -104,6 +117,7 @@ static class Models
     class Model
     {
         public string Key, Name; public Kind Kind; public int Vid, Cable, Dongle, Mi = -1, Page; public Reader Read;
+        public Predicate<byte[]> Event; // packets the device sends by itself when it is switched on or off
     }
 
     static readonly List<Model> list = Build();
@@ -126,19 +140,21 @@ static class Models
         {
             foreach (int p in pids) l.Add(new Model { Key = v.ToString("x4") + "-" + p.ToString("x4"), Name = n, Kind = Kind.Headset, Vid = v, Dongle = p, Mi = mi, Page = page, Read = r });
         };
-        hs(0x1038, "SteelSeries Arctis 1 / 7X / 7P", 3, 0xFF43, (k, via) => Simple(k, via, new byte[] { 6, 0x12 }, b => b[2] == 1 ? null : Reading.Of(b[3], false, false, via)), new[] { 0x12B3, 0x12B6, 0x12D7, 0x12D5 });
+        hs(0x1038, "SteelSeries Arctis 1 / 7X / 7P", 3, 0xFF43, (k, via) => Simple(k, via, new byte[] { 6, 0x12 }, b => b[2] == 1 ? Reading.Off : Reading.Of(b[3], false, false, via)), new[] { 0x12B3, 0x12B6, 0x12D7, 0x12D5 });
         hs(0x1038, "SteelSeries Arctis 7 / Pro", 5, 0xFF43, (k, via) => Simple(k, via, new byte[] { 6, 0x18 }, b => Reading.Of(b[2], false, false, via)), new[] { 0x1260, 0x12AD, 0x1252, 0x1280 });
         hs(0x1038, "SteelSeries Arctis 9", 0, 0, (k, via) => Simple(k, via, new byte[] { 0, 0x20 }, b => Reading.Of(Scale(b[4], 0x64, 0x9A), b[5] == 1, false, via)), new[] { 0x12C2, 0x12C4 });
-        hs(0x1038, "SteelSeries Arctis 7+", 3, 0xFFC0, (k, via) => Simple(k, via, new byte[] { 0, 0xB0 }, b => b[2] == 1 ? null : Reading.Of(Scale(b[3], 0, 4), b[4] == 1, false, via)), new[] { 0x220E, 0x2212, 0x2216, 0x2236 });
-        hs(0x1038, "SteelSeries Arctis Nova 7", 3, 0xFFC0, (k, via) => Simple(k, via, new byte[] { 0, 0xB0 }, b => b[4] == 0 ? null : Reading.Of(Scale(b[3], 0, 4), b[4] <= 2, false, via)), new[] { 0x2202, 0x2206, 0x220A, 0x223A, 0x227A, 0x22A4 });
-        hs(0x1038, "SteelSeries Arctis Nova 7", 3, 0xFFC0, (k, via) => Simple(k, via, new byte[] { 0, 0xB0 }, b => b[4] == 0 ? null : Reading.Of(b[3], b[4] <= 2, false, via)), new[] { 0x22A1, 0x227E, 0x2258, 0x229E, 0x22AD, 0x22A9, 0x22A5, 0x22A7 });
-        hs(0x1038, "SteelSeries Arctis Nova 5 / 3 Wireless", 3, 0xFFC0, (k, via) => Simple(k, via, new byte[] { 0, 0xB0 }, b => b[2] == 2 ? null : Reading.Of(b[4], b[5] == 1, false, via)), new[] { 0x2232, 0x2253, 0x2269, 0x226D });
-        hs(0x1038, "SteelSeries Arctis Nova Pro Wireless", 4, 0, (k, via) => Simple(k, via, new byte[] { 6, 0xB0 }, b => b.Length < 16 || b[15] == 1 ? null : Reading.Of(Scale(b[6], 0, 8), b[15] == 2, false, via)), new[] { 0x12E0, 0x12E5 });
+        hs(0x1038, "SteelSeries Arctis 7+", 3, 0xFFC0, (k, via) => Simple(k, via, new byte[] { 0, 0xB0 }, b => b[2] == 1 ? Reading.Off : Reading.Of(Scale(b[3], 0, 4), b[4] == 1, false, via)), new[] { 0x220E, 0x2212, 0x2216, 0x2236 });
+        hs(0x1038, "SteelSeries Arctis Nova 7", 3, 0xFFC0, (k, via) => Simple(k, via, new byte[] { 0, 0xB0 }, b => b[4] == 0 ? Reading.Off : Reading.Of(Scale(b[3], 0, 4), b[4] <= 2, false, via)), new[] { 0x2202, 0x2206, 0x220A, 0x223A, 0x227A, 0x22A4 });
+        hs(0x1038, "SteelSeries Arctis Nova 7", 3, 0xFFC0, (k, via) => Simple(k, via, new byte[] { 0, 0xB0 }, b => b[4] == 0 ? Reading.Off : Reading.Of(b[3], b[4] <= 2, false, via)), new[] { 0x22A1, 0x227E, 0x2258, 0x229E, 0x22AD, 0x22A9, 0x22A5, 0x22A7 });
+        hs(0x1038, "SteelSeries Arctis Nova 5 / 3 Wireless", 3, 0xFFC0, (k, via) => Simple(k, via, new byte[] { 0, 0xB0 }, b => b[2] == 2 ? Reading.Off : Reading.Of(b[4], b[5] == 1, false, via)), new[] { 0x2232, 0x2253, 0x2269, 0x226D });
+        hs(0x1038, "SteelSeries Arctis Nova Pro Wireless", 4, 0, (k, via) => Simple(k, via, new byte[] { 6, 0xB0 }, b => b.Length < 16 ? null : b[15] == 1 ? Reading.Off : Reading.Of(Scale(b[6], 0, 8), b[15] == 2, false, via)), new[] { 0x12E0, 0x12E5 });
         hs(0x1B1C, "Corsair wireless headset", 3, 0xFFC5, CorsairVoid, new[] { 0x1B27, 0x0A14, 0x0A16, 0x0A17, 0x0A1D, 0x0A1A, 0x1B2A, 0x1B23, 0x1B29, 0x0A55, 0x0A51, 0x0A52, 0x0A38, 0x0A4F, 0x0A2B, 0x0A75, 0x0A56 });
         hs(0x046D, "Logitech PRO X 2 LIGHTSPEED", 3, 0xFFA0, ProX2, new[] { 0x0AF7 });
         hs(0x03F0, "HyperX Cloud II Wireless", 0, 0xFF90, CloudII, new[] { 0x0696, 0x018B });
         hs(0x03F0, "HyperX Cloud III S Wireless", 3, 0x01C0, CloudIIIS, new[] { 0x02CC });
         hs(0x03F0, "HyperX Cloud Alpha Wireless", -1, 0, CloudAlpha, new[] { 0x098D });
+
+        l.Find(m => m.Key == "046d-0af7").Event = b => b[0] == 0x51 && b[1] == 5 && b[3] != 0xFF; // FF is only a refusal of someone's question
 
         // Newer HyperX gear shares one status request.
         l.Add(new Model { Key = "03f0-01b9", Name = "HyperX Alloy Rise 75 Wireless", Kind = Kind.Keyboard, Vid = 0x03F0, Cable = 0x0EB8, Dongle = 0x01B9, Mi = 2, Page = 0xFF90, Read = HyperX });
@@ -147,10 +163,17 @@ static class Models
         return l;
     }
 
-    public static IEnumerable<Found> Read(List<HidInfo> hid, HashSet<int> claimed)
+    // Collections worth listening to, with the device they belong to and which packets matter.
+    public static IEnumerable<Tuple<string, HidInfo, Predicate<byte[]>>> Events(List<HidInfo> hid)
+    {
+        return from m in list where m.Event != null from d in hid where d.Is(m.Vid, m.Dongle) && d.Page == m.Page select Tuple.Create(m.Key, d, m.Event);
+    }
+
+    public static IEnumerable<Found> Read(List<HidInfo> hid, HashSet<int> claimed, ICollection<string> only)
     {
         foreach (var m in list)
         {
+            if (only != null && !only.Contains(m.Key)) continue;
             Found f = null;
             foreach (int pid in new[] { m.Cable, m.Dongle })
             {
@@ -166,12 +189,12 @@ static class Models
                 if (f.R != null) continue;
                 foreach (var d in parts.Where(d => d.Out > 1 && (m.Mi < 0 || d.Mi == m.Mi) && (m.Page == 0 ? d.Page >= 0xFF00 : d.Page == m.Page)))
                 {
-                    try { using (var link = HidLink.Open(d)) if (link != null) f.R = m.Read(link, pid == m.Cable ? "cable" : "wireless"); }
+                    try { using (var link = HidLink.Open(d)) if (link != null) { var r = m.Read(link, pid == m.Cable ? "cable" : "wireless"); if (r == Reading.Off) f.Off = true; else f.R = r; } }
                     catch (Exception) { } // unplugged mid-read, asleep, access denied: all mean "no reading"
                     if (f.R != null) break;
                 }
             }
-            if (f != null) yield return f;
+            if (f != null) { if (f.R != null) f.Off = false; yield return f; }
         }
     }
 
@@ -189,8 +212,13 @@ static class Models
     static Reading SteelMouse(HidLink k, string via)
     {
         byte cmd = via == "cable" ? (byte)0x92 : (byte)0xD2;
-        var r = k.Ask(new byte[] { 0, cmd }, 20, 100, b => b[1] == cmd);
-        if (r == null) return null;
+        // 40 FF is the dongle saying that no mouse is linked. Another program's questions get that answer too, so it is only believed once ours have failed.
+        bool away = false;
+        var ask = new byte[] { 0, cmd };
+        Predicate<byte[]> mine = b => { if (b[1] == 0x40 && b[2] == 0xFF) away = true; return b[1] == cmd; };
+        var r = k.Ask(ask, 6, 100, mine);
+        if (r == null && !away) r = k.Ask(ask, 14, 100, mine);
+        if (r == null) return away ? Reading.Off : null;
         int pct = ((r[2] & 0x7F) - 1) * 5; bool c = (r[2] & 0x80) != 0;
         return Reading.Of(pct, c, c && pct == 100, via);
     }
@@ -205,7 +233,8 @@ static class Models
     static Reading HyperX(HidLink k, string via)
     {
         var r = k.Ask(new byte[] { 0x50, 2 }, 5, 300, b => b[0] == 0x51 && b[1] == 2);
-        if (r == null || (r[6] == 0 && r[7] == 0)) return null;
+        if (r == null) return null;
+        if (r[6] == 0 && r[7] == 0) return Reading.Off;
         return Reading.Of(r[2], r[3] == 1, r[3] == 2, via);
     }
 
@@ -220,7 +249,7 @@ static class Models
     static Reading CloudIIIS(HidLink k, string via)
     {
         Func<byte, byte[]> ask = c => k.Ask(new byte[] { 0x0C, 2, 3, 1, 0, c }, 3, 400, b => b[0] == 0x0C && b[3] == 1 && b[5] == c);
-        var on = ask(2); if (on == null || on[6] != 2) return null;
+        var on = ask(2); if (on == null) return null; if (on[6] != 2) return Reading.Off;
         var level = ask(6); if (level == null) return null;
         var charge = ask(0x48);
         return Reading.Of(level[6], charge != null && charge[6] == 1, false, via);
@@ -229,7 +258,7 @@ static class Models
     static Reading CloudAlpha(HidLink k, string via)
     {
         Func<byte, byte[]> ask = c => k.Ask(new byte[] { 0x21, 0xBB, c }, 3, 400, b => b[0] == 0x21 && b[1] == 0xBB && b[2] == c);
-        var on = ask(3); if (on == null || on[3] == 1) return null;
+        var on = ask(3); if (on == null) return null; if (on[3] == 1) return Reading.Off;
         var charge = ask(0x0C); var level = ask(0x0B);
         return level == null ? null : Reading.Of(level[3], charge != null && charge[3] == 1, false, via);
     }
@@ -237,15 +266,17 @@ static class Models
     static Reading CorsairVoid(HidLink k, string via)
     {
         var r = k.Ask(new byte[] { 0xC9, 0x64 }, 4, 300, b => b[0] == 0x64);
-        if (r == null || r[4] == 0) return null;
+        if (r == null) return null;
+        if (r[4] == 0) return Reading.Off;
         return Reading.Of(r[2] & 0x7F, r[4] == 4, r[4] == 5, via); // top bit of the level is the microphone position
     }
 
     // A 51 03 acknowledgement arrives first, then 51 0B with percent at byte 10 and state at byte 12 (2 is charging).
+    // When the headset is off the dongle refuses at once with 51 05 00 FF.
     static Reading ProX2(HidLink k, string via)
     {
-        var r = k.Ask(new byte[] { 0x51, 8, 0, 3, 0x1A, 0, 3, 0, 4, 0x0A }, 5, 300, b => b[0] == 0x51 && b[1] == 0x0B && b[8] == 4);
-        return r == null ? null : Reading.Of(r[10], r[12] == 2 && r[10] < 100, r[12] == 2 && r[10] == 100, via);
+        var r = k.Ask(new byte[] { 0x51, 8, 0, 3, 0x1A, 0, 3, 0, 4, 0x0A }, 5, 300, b => b[0] == 0x51 && (b[1] == 0x0B && b[8] == 4 || b[1] == 5 && b[3] == 0xFF && b[5] == 0x1A));
+        return r == null ? null : r[1] == 5 ? Reading.Off : Reading.Of(r[10], r[12] == 2 && r[10] < 100, r[12] == 2 && r[10] == 100, via);
     }
 }
 
@@ -259,7 +290,7 @@ static class LogitechHidpp
 
     public static void Rescan() { lock (lastScan) lastScan.Clear(); }
 
-    public static IEnumerable<Found> Read(List<HidInfo> hid, HashSet<int> claimed)
+    public static IEnumerable<Found> Read(List<HidInfo> hid, HashSet<int> claimed, ICollection<string> only)
     {
         var res = new List<Found>();
         foreach (var d in hid.Where(x => x.Vid == 0x046D && x.Out == 20 && x.In == 20 && (x.Page == 0xFF00 || x.Page == 0xFF43) && !claimed.Contains(Detect.Id(x))).ToList())
@@ -287,7 +318,9 @@ static class LogitechHidpp
                             known[id] = dev;
                         }
                         claimed.Add(Detect.Id(d));
-                        res.Add(new Found { Key = "hidpp-" + dev.Name.ToLowerInvariant().Replace('\\', ' '), Name = dev.Name, Kind = dev.Kind, R = Battery(link, (byte)s, dev, receiver) });
+                        string key = "hidpp-" + dev.Name.ToLowerInvariant().Replace('\\', ' ');
+                        if (only != null && !only.Contains(key)) continue;
+                        res.Add(new Found { Key = key, Name = dev.Name, Kind = dev.Kind, R = Battery(link, (byte)s, dev, receiver) });
                     }
                 }
             }
@@ -371,10 +404,12 @@ static class Razer
     static readonly Dictionary<int, byte> works = new Dictionary<int, byte>();
     static readonly Dictionary<int, DateTime> refused = new Dictionary<int, DateTime>();
 
-    public static IEnumerable<Found> Read(List<HidInfo> hid, HashSet<int> claimed)
+    public static IEnumerable<Found> Read(List<HidInfo> hid, HashSet<int> claimed, ICollection<string> only)
     {
         foreach (var g in hid.Where(d => d.Vid == 0x1532).GroupBy(Detect.Id).ToList())
         {
+            string key = "razer-" + (g.Key & 0xFFFF).ToString("x4");
+            if (only != null && !only.Contains(key)) continue;
             DateTime t; if (refused.TryGetValue(g.Key, out t) && DateTime.Now - t < TimeSpan.FromMinutes(10)) continue;
             Reading r = null; byte ok;
             var tx = works.TryGetValue(g.Key, out ok) ? new[] { ok } : new byte[] { 0x1F, 0x3F, 0xFF, 0x08 };
@@ -392,7 +427,7 @@ static class Razer
             if (r == null && !works.ContainsKey(g.Key)) { refused[g.Key] = DateTime.Now; continue; }
             claimed.Add(g.Key);
             string name = g.Select(d => d.Product).FirstOrDefault(p => p != "") ?? "Razer device";
-            yield return new Found { Key = "razer-" + (g.Key & 0xFFFF).ToString("x4"), Name = name, Kind = Detect.Guess(name, g), R = r };
+            yield return new Found { Key = key, Name = name, Kind = Detect.Guess(name, g), R = r };
         }
     }
 
@@ -414,14 +449,16 @@ static class Razer
 // PlayStation pads include their battery in the normal button stream, so this only listens.
 static class PlayStation
 {
-    public static IEnumerable<Found> Read(List<HidInfo> hid, HashSet<int> claimed)
+    public static IEnumerable<Found> Read(List<HidInfo> hid, HashSet<int> claimed, ICollection<string> only)
     {
         foreach (var d in hid.Where(x => x.Vid == 0x054C && x.Page == 1 && x.Usage == 5).ToList())
         {
             bool five = d.Pid == 0x0CE6 || d.Pid == 0x0DF2, four = d.Pid == 0x05C4 || d.Pid == 0x09CC || d.Pid == 0x0BA0;
             if (!five && !four) continue;
             claimed.Add(Detect.Id(d));
-            var f = new Found { Key = "ps-" + d.Pid.ToString("x4"), Name = five ? "PlayStation 5 controller" : "PlayStation 4 controller", Kind = Kind.Controller };
+            string key = "ps-" + d.Pid.ToString("x4");
+            if (only != null && !only.Contains(key)) continue;
+            var f = new Found { Key = key, Name = five ? "PlayStation 5 controller" : "PlayStation 4 controller", Kind = Kind.Controller };
             try
             {
                 using (var link = HidLink.Open(d))
