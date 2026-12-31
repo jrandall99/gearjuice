@@ -27,7 +27,7 @@ If you do not see the icons, click the small arrow next to the clock and drag th
 
 ## Which devices work
 
-Wireless devices have no standard way to report their battery, so it depends on the brand.
+Built to support Logitech, Razer, SteelSeries, HyperX and Corsair, plus Xbox and PlayStation controllers and Bluetooth devices.
 
 | Brand | What to expect |
 |---|---|
@@ -38,7 +38,7 @@ Wireless devices have no standard way to report their battery, so it depends on 
 | PlayStation controllers | On a cable. On Bluetooth, only while Steam or a game is using them |
 | Bluetooth devices | When Windows itself knows their battery level |
 
-Only three have been tested on real hardware so far: SteelSeries Aerox 5 Wireless, HyperX Alloy Rise 75 Wireless and Logitech PRO X 2 LIGHTSPEED. The rest is built from published information, so please say whether yours works.
+Support varies by model, as every brand reports its battery in its own way. Most of this is built from published information and has not been tried on every model, so [reports of what works and what does not](https://github.com/jrandall99/battery-tray/issues/new) are very welcome.
 
 ### My device is missing or has no battery
 
