@@ -38,13 +38,19 @@ Built to support Logitech, Razer, SteelSeries, HyperX and Corsair, plus Xbox and
 | PlayStation controllers | On a cable. On Bluetooth, only while Steam or a game is using them |
 | Bluetooth devices | When Windows itself knows their battery level |
 
-Support varies by model, as every brand reports its battery in its own way. Most of this is built from published information and has not been tried on every model, so [reports of what works and what does not](https://github.com/jrandall99/battery-tray/issues/new) are very welcome.
+Support varies by model, as every brand reports its battery in its own way. Most of this is built from published information and has not been tried on every model.
 
-### My device is missing or has no battery
+## Something not working? Please tell me
+
+I want to hear about problems so I can iron them out, whether that is a missing device, a wrong number or anything else that looks off.
+
+**[Report a problem](https://github.com/jrandall99/battery-tray/issues/new)** and say what happened and which device it was. You need a free GitHub account.
+
+If a device is missing or shows no battery:
 
 1. Switch it on and wait about 30 seconds.
 2. Unplug its USB dongle and plug it back in.
-3. Still nothing? Open the window, choose **Copy device report**, and paste it into a [new issue](https://github.com/jrandall99/battery-tray/issues/new). It lists the model details needed to add support, without serial numbers or Bluetooth addresses.
+3. Still nothing? Open the window, choose **Copy device report**, and paste it into your report. It lists the model details needed to add support, without serial numbers or Bluetooth addresses.
 
 ## Make it yours
 
