@@ -15,7 +15,7 @@ using Forms = System.Windows.Forms;
 
 class MainWindow : Window
 {
-    const string Site = "https://github.com/jrandall99/battery-tray";
+    const string Site = "https://github.com/jrandall99/gearjuice";
     readonly Engine engine;
     readonly Action quit;
     readonly StackPanel page = new StackPanel { Margin = new Thickness(28, 22, 28, 28) };
@@ -26,28 +26,26 @@ class MainWindow : Window
     public MainWindow(Engine engine, Action quit)
     {
         this.engine = engine; this.quit = quit;
-        Title = "Battery Tray"; Width = 780; Height = 600; MinWidth = 740; MinHeight = 420;
+        Title = "GearJuice"; Width = 780; Height = 600; MinWidth = 740; MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         FontFamily = Look.Font; FontSize = 13.5; UseLayoutRounding = true;
         Resources = Look.Styles(); Look.Paint(Resources);
         SetResourceReference(BackgroundProperty, "Bg"); SetResourceReference(ForegroundProperty, "Text");
-        Icon = Look.Picture(Look.Logo(32, new SolidColorBrush(Color.FromRgb(140, 146, 158)), (Brush)Resources["Accent"]), 2);
+        Icon = Look.Picture(Brand.Tile(32, 0.22), 2);
         SourceInitialized += (s, e) => Look.TitleBar(new WindowInteropHelper(this).Handle);
         Forms.Integration.ElementHost.EnableModelessKeyboardInterop(this);
 
         var side = new StackPanel { Margin = new Thickness(14, 20, 14, 14) };
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 22) };
-        var logo = Look.Logo(26, null, null);
-        ((System.Windows.Shapes.Path)((Canvas)logo).Children[0]).SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
-        ((System.Windows.Shapes.Path)((Canvas)logo).Children[1]).SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Text");
-        brand.Children.Add(logo);
-        brand.Children.Add(new TextBlock { Text = "Battery Tray", FontFamily = Look.Display, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 18) };
+        var logo = (Canvas)Brand.Logo(34, null); var name = (Canvas)Brand.Name(12.5, null); name.Margin = new Thickness(5, 7, 0, 0);
+        foreach (var part in new[] { logo.Children[2], logo.Children[3], name.Children[0] }) ((FrameworkElement)part).SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Text");
+        System.Windows.Automation.AutomationProperties.SetName(brand, "GearJuice"); brand.Children.Add(logo); brand.Children.Add(name);
         side.Children.Add(brand);
         foreach (var n in new[] { "Devices", "History", "Taskbar", "Widget", "In games", "Alerts", "Appearance", "General" })
         {
-            string name = n;
+            string which = n;
             var r = new RadioButton { Content = n, GroupName = "nav", IsChecked = n == current, Style = (Style)Resources["Nav"] };
-            r.Checked += (s, e) => { current = name; renaming = null; Build(); scroll.ScrollToTop(); };
+            r.Checked += (s, e) => { current = which; renaming = null; Build(); scroll.ScrollToTop(); };
             side.Children.Add(r);
         }
         var sideBox = new Border { Width = 184, Child = side }; sideBox.SetResourceReference(Border.BackgroundProperty, "Side");
@@ -427,7 +425,7 @@ class MainWindow : Window
     {
         var c = Card("Window");
         Row(c, "Theme", null, Choice("Theme", "Match Windows", "Light", "Dark"));
-        Row(c, "Accent colour", "Used for switches, highlights and the logo", Swatches());
+        Row(c, "Accent colour", "Used for switches and highlights", Swatches());
 
         Row(c, "Device shapes", "In this window, the strip, the widget and the game overlay", Choice("Shapes", "Solid", "Outline"));
 
@@ -511,7 +509,7 @@ class MainWindow : Window
         Row(c, "How often to check", "Normal is every 30 seconds. All of them slow right down when you are away from the PC.", Choice("Speed", "Quick", "Normal", "Gentle"));
 
         c = Card("About");
-        Row(c, "Battery Tray " + Report.Version + (Store.Installed ? " from the Microsoft Store" : ""), "Free and open source. Not connected to any device maker.", Button("View on GitHub", () => Open(Site)));
-        Row(c, "Stop Battery Tray", "Closing this window leaves it running. Exit stops it until you start it again.", Button("Exit", quit));
+        Row(c, "GearJuice " + Report.Version + (Store.Installed ? " from the Microsoft Store" : ""), "Free and open source. Not connected to any device maker.", Button("View on GitHub", () => Open(Site)));
+        Row(c, "Stop GearJuice", "Closing this window leaves it running. Exit stops it until you start it again.", Button("Exit", quit));
     }
 }

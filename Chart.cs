@@ -60,8 +60,8 @@ class Chart : FrameworkElement
         if (ahead != null)
         {
             var end = new Point(X(now.AddHours(ahead.Value)), Y(last.Charging ? 100 : 0)); var here = new Point(X(now), Y(last.Percent));
-            g.DrawLine(new Pen(Ink("Accent"), 2) { DashStyle = new DashStyle(new double[] { 2.5, 2.5 }, 0), DashCap = PenLineCap.Round }, here, end);
-            g.DrawEllipse(Ink("Accent"), null, end, 3.5, 3.5); g.DrawEllipse(Ink("Text"), new Pen(Ink("Card"), 2), here, 5, 5);
+            g.DrawLine(new Pen(Ink("Muted"), 2) { DashStyle = new DashStyle(new double[] { 2.5, 2.5 }, 0), DashCap = PenLineCap.Round }, here, end);
+            g.DrawEllipse(Ink("Muted"), null, end, 3.5, 3.5); g.DrawEllipse(Ink("Text"), new Pen(Ink("Card"), 2), here, 5, 5);
         }
         g.Pop();
         Hover(g);

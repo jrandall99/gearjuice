@@ -1,4 +1,4 @@
-// Everything the user can choose, and what is remembered about each device. Kept in HKCU\Software\BatteryTray.
+// Everything the user can choose, and what is remembered about each device. Kept in HKCU\Software\GearJuice.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -9,8 +9,32 @@ using Microsoft.Win32;
 
 static class Settings
 {
-    public static string AppKey = @"Software\BatteryTray"; // tests point this somewhere else
+    public static string AppKey = @"Software\GearJuice"; // tests point this somewhere else
     public static string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    // The app used to be called Battery Tray. The first time it runs under its new name, it takes over what was chosen there.
+    public static string OldKey = @"Software\BatteryTray"; const string OldName = "BatteryTray";
+    public static void Adopt(bool fromStore)
+    {
+        using (var now = Registry.CurrentUser.OpenSubKey(AppKey)) if (now != null) return;
+        using (var old = Registry.CurrentUser.OpenSubKey(OldKey))
+        {
+            if (old == null) return;
+            using (var now = Registry.CurrentUser.CreateSubKey(AppKey))
+            {
+                Copy(old, now);
+                if (fromStore) { now.DeleteValue("Startup", false); now.DeleteValue("SeenIconTip", false); return; } // starting with Windows and finding the icons work differently there
+            }
+        }
+        using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+            if (k != null && k.GetValue(OldName) != null) { k.SetValue("GearJuice", Command); k.DeleteValue(OldName, false); }
+    }
+
+    static void Copy(RegistryKey from, RegistryKey to)
+    {
+        foreach (var n in from.GetValueNames()) to.SetValue(n, from.GetValue(n), from.GetValueKind(n));
+        foreach (var n in from.GetSubKeyNames()) using (var a = from.OpenSubKey(n)) using (var b = to.CreateSubKey(n)) Copy(a, b);
+    }
 
     // Whole numbers, with their starting values and allowed ranges.
     static readonly Dictionary<string, int[]> numbers = new Dictionary<string, int[]>
@@ -38,7 +62,7 @@ static class Settings
     // Colours. "auto" means black or white to suit the taskbar.
     static readonly Dictionary<string, string> colours = new Dictionary<string, string>
     {
-        { "Accent", "#3A6BF0" }, { "NormalColour", "auto" }, { "ChargingColour", "#4ADE80" }, { "LowColour", "#FFBE46" }, { "CriticalColour", "#FF6B6B" }
+        { "Accent", "#FF7A00" }, { "NormalColour", "auto" }, { "ChargingColour", "#4ADE80" }, { "LowColour", "#FFBE46" }, { "CriticalColour", "#FF6B6B" }
     };
 
     static readonly Dictionary<string, object> cache = new Dictionary<string, object>();
@@ -104,13 +128,13 @@ static class Settings
         get
         {
             if (Store.Installed) return Store.Startup;
-            using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("BatteryTray") != null;
+            using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("GearJuice") != null;
         }
         set
         {
             if (Store.Installed) { Store.Startup = value; return; }
             using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
-                if (value) k.SetValue("BatteryTray", Command); else k.DeleteValue("BatteryTray", false);
+                if (value) k.SetValue("GearJuice", Command); else k.DeleteValue("GearJuice", false);
         }
     }
 
@@ -118,7 +142,7 @@ static class Settings
     public static void RepairStartup()
     {
         if (Store.Installed) return;
-        using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) if (k == null || k.GetValue("BatteryTray") == null || k.GetValue("BatteryTray") as string == Command) return;
+        using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) if (k == null || k.GetValue("GearJuice") == null || k.GetValue("GearJuice") as string == Command) return;
         Startup = true;
     }
 

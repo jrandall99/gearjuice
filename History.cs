@@ -12,7 +12,8 @@ struct Sample { public DateTime At; public int Percent; public Power State; }
 
 static class History
 {
-    public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BatteryTray"); // tests point this somewhere else
+    public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GearJuice"); // tests point this somewhere else
+    public static string OldFolder = Path.Combine(Path.GetDirectoryName(Folder), "BatteryTray"); // the app's name before it was GearJuice
     static string FilePath { get { return Path.Combine(Folder, "history.txt"); } }
 
     static readonly TimeSpan Keep = TimeSpan.FromDays(30), Still = TimeSpan.FromMinutes(15);
@@ -20,7 +21,13 @@ static class History
     public static readonly TimeSpan Gap = TimeSpan.FromMinutes(25);
     static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    static Dictionary<string, List<Sample>> all;
+    static Dictionary<string, List<Sample>> all; static DateTime tidied;
+
+    public static void Adopt()
+    {
+        string old = Path.Combine(OldFolder, "history.txt"); if (File.Exists(FilePath) || !File.Exists(old)) return;
+        Directory.CreateDirectory(Folder); File.Copy(old, FilePath);
+    }
 
     // Each line is: seconds since 1970, device, percent, state.
     static Dictionary<string, List<Sample>> All()
@@ -40,7 +47,7 @@ static class History
                 List(p[1]).Add(s); kept++;
             }
             foreach (var l in all.Values) l.Sort((a, b) => a.At.CompareTo(b.At));
-            if (lines > kept + 500) Rewrite();
+            tidied = DateTime.UtcNow; if (lines > kept) Rewrite();
         }
         catch (IOException e) { Report.Error(e); }
         catch (UnauthorizedAccessException e) { Report.Error(e); }
@@ -79,6 +86,7 @@ static class History
         else if (state == Power.Off) return;
         var add = new Sample { At = now, Percent = percent, State = state }; l.Add(add);
         if (l[0].At < now - Keep) l.RemoveAll(s => s.At < now - Keep);
+        if (now - tidied > TimeSpan.FromDays(1)) { tidied = now; foreach (var d in all.Values) d.RemoveAll(s => s.At < now - Keep); Rewrite(); return; } // old lines leave the file too, not only the chart
         try { Directory.CreateDirectory(Folder); File.AppendAllText(FilePath, Line(key, add) + "\n"); }
         catch (IOException e) { Report.Error(e); }
         catch (UnauthorizedAccessException e) { Report.Error(e); }
