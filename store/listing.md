@@ -172,9 +172,9 @@ Optional, PNG, up to 50 MB each. The two in `logos` fit these fields:
 | Picture | Field |
 |---|---|
 | `store-300.png` | 1:1 App tile icon (300 x 300). Strongly recommended, and used in place of the icon in the package |
-| `store-1080.png` | 1:1 box art (1080 x 1080). Microsoft says this is for games, so it can be left out |
+| `store-1080.png` | 1:1 Box art (1080 x 1080). The form recommends it for every app, and uses it as the main logo when there is no poster art |
 
-Leave 2:3 poster art empty. It is for games too.
+9:16 Poster art (720 x 1080) is optional. It is not made yet.
 
 ### Short description
 
@@ -199,9 +199,9 @@ These used to be called search terms. Up to 7, each 40 characters or fewer, with
 ```text
 battery level
 wireless mouse battery
-keyboard battery
-headset battery
-controller battery
+keyboard battery indicator
+headset battery monitor
+controller battery status
 battery history
 taskbar widget
 ```
@@ -220,21 +220,12 @@ taskbar widget
 
 Publishing: **Owner.** Choose **Don't publish this submission until I select Publish now** to pick the moment, or leave the default to go live once it passes.
 
-Microsoft's pages give no limit for the two boxes below.
+The first box takes 500 characters. The second is on its own page, **Additional Testing Information**, in the side menu.
 
 ### Why the app needs runFullTrust
 
 ```text
-GearJuice is a normal Windows desktop app (.NET Framework, WPF and Windows Forms), packaged as MSIX. It is not a sandboxed app, so it needs runFullTrust to run at all.
-
-It uses this to:
-- ask connected wireless devices for their battery level through the Windows HID functions, and read the levels Windows holds for Bluetooth devices and Xbox controllers
-- show icons in the notification area
-- place an optional strip of batteries over an empty part of the taskbar, which it finds through UI Automation
-- show an optional overlay when a full-screen window is in front, and an optional keyboard shortcut for it
-- show and switch the Windows mute setting of the microphone, if the user turns that on. It does not capture any sound
-
-It does not ask for administrator rights, install drivers or services, put code into other programs, change any wireless device's settings, or make internet connections.
+GearJuice is a normal Windows desktop app (.NET Framework, WPF), packaged as MSIX, so it needs runFullTrust to run at all. It uses it to ask connected wireless devices for their battery level (Windows HID functions), show notification area icons, place an optional strip on the taskbar, show an optional overlay over games, and switch the Windows microphone mute if the user turns that on. It needs no admin rights, installs no drivers or services, and makes no internet connections.
 ```
 
 ### Notes for certification
