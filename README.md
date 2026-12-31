@@ -1,9 +1,9 @@
 <p align="center"><img src="docs/logo.png" width="96" alt=""></p>
-<h1 align="center">Battery Tray</h1>
-<p align="center">See the battery of your wireless mouse, keyboard, headset and controller, and about how long each will last.</p>
-<p align="center"><a href="https://github.com/jrandall99/battery-tray/releases/latest/download/BatteryTray.exe"><b>Download for Windows 10 and 11</b></a></p>
+<h1 align="center">GearJuice</h1>
+<p align="center">See the battery of your wireless mouse, keyboard, headset and controller, and about how long each will last. Don't run dry.</p>
+<p align="center"><a href="https://github.com/jrandall99/battery-tray/releases/latest/download/GearJuice.exe"><b>Download for Windows 10 and 11</b></a></p>
 
-![Battery Tray showing a mouse, keyboard and headset in its window, next to the clock and as a desktop widget](docs/overview.png)
+![GearJuice showing a mouse, keyboard and headset in its window, next to the clock and as a desktop widget](docs/overview.png)
 
 - Finds your devices by itself and works without the makers' own apps running.
 - Keeps a history of each device, with charging shown, and estimates the time left.
@@ -23,7 +23,7 @@ You can change the colours on the Appearance page, and the levels for amber and 
 
 ## Install
 
-1. [Download BatteryTray.exe](https://github.com/jrandall99/battery-tray/releases/latest/download/BatteryTray.exe).
+1. [Download GearJuice.exe](https://github.com/jrandall99/battery-tray/releases/latest/download/GearJuice.exe).
 2. Move it out of Downloads to a folder where it can stay, such as Documents. There is no installer: the app is that one file.
 3. Double click it. Windows will probably say **Windows protected your PC**, because the app is new and not signed with a paid certificate. Choose **More info**, then **Run anyway**. If you would rather not, you can [build it yourself](#build-it-yourself) from the code here.
 4. The window opens and lists what it found. Switch your devices on if they are missing.
@@ -34,10 +34,14 @@ If you do not see the icons, click the small arrow next to the clock and drag th
 
 **To update**, right click an icon and choose Exit, then replace the file with the new one. Your settings and history are kept.
 
+**Coming from Battery Tray?** GearJuice used to be called that. Choose Exit in the old app, then start `GearJuice.exe`. The first time it runs, it copies your settings and history over and takes over starting with Windows. You can then delete `BatteryTray.exe`.
+
 **To remove it**, turn off Start with Windows on the General page, choose Exit, and delete the file. Two more things can be deleted too:
 
-- History: paste `%LOCALAPPDATA%` into the address bar of File Explorer and delete the `BatteryTray` folder there.
-- Settings: in the registry, under `HKEY_CURRENT_USER\Software\BatteryTray`.
+- History: paste `%LOCALAPPDATA%` into the address bar of File Explorer and delete the `GearJuice` folder there.
+- Settings: in the registry, under `HKEY_CURRENT_USER\Software\GearJuice`.
+
+If you had Battery Tray before, its own copies are still there. They have the same names in the same places, but with `BatteryTray` instead of `GearJuice`.
 
 ## What it can do
 
@@ -119,7 +123,7 @@ Needs 64-bit Windows 10 or 11. The compiler is already included in Windows.
 
     powershell -ExecutionPolicy Bypass -File build.ps1
 
-This makes `BatteryTray.exe` in the same folder. Add `-Test` to run the checks against simulated devices instead.
+This makes `GearJuice.exe` in the same folder. Add `-Test` to run the checks against simulated devices instead.
 
 `store/pack.ps1` builds the Microsoft Store package from the same code. It says at the top what else it needs.
 

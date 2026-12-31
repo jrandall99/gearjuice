@@ -6,11 +6,10 @@ The limits come from Microsoft's own pages, read on 31-12-2026: [listing text](h
 
 ## Before the first upload
 
-1. **Owner:** choose the new name and reserve it as an **MSIX or PWA app**. "Battery Tray" is taken. The policies say a name must be unique and must not contain marketing or descriptive text. A reserved name is lost if it is not used within three months.
-2. Put the new name in place of "Battery Tray" everywhere, including the boxes below.
-3. **Owner:** open **View app identity details** and copy these into `identity.json`, exactly as shown: `Package/Identity/Name` as Name, `Package/Identity/Publisher` as Publisher, `PublisherDisplayName` as PublisherDisplayName. Set DisplayName to the new name.
-4. Run `pack.ps1`, then upload `out/BatteryTray.msix`. The Store signs it.
-5. Put `PRIVACY.md` on GitHub first, as the form links to it.
+1. The name GearJuice is reserved. A reserved name is lost if it is not used within three months.
+2. Check that `identity.json` matches **View app identity details** exactly: `Package/Identity/Name` as Name, `Package/Identity/Publisher` as Publisher and `PublisherDisplayName` as PublisherDisplayName. DisplayName has to be the reserved name, GearJuice.
+3. Run `pack.ps1`, then upload `out/GearJuice.msix`. The Store signs it.
+4. Put `PRIVACY.md` on GitHub first, as the form links to it.
 
 ## Pricing and availability
 
@@ -57,16 +56,20 @@ A questionnaire from the ratings body IARC. Microsoft does not publish its exact
 
 ## Store listing, English (United Kingdom)
 
+### Product name
+
+Choose **GearJuice**, with nothing added. The policies say a name must not contain marketing or descriptive text (10.1.1), so words such as "battery level" cannot go next to it. These fields do that job instead: the short description, the first line of the description, the keywords, and the spelling "Gear Juice" as the sort title.
+
 ### Description
 
 Limit 10,000 characters, plain text, no web addresses. Required.
 
 ```text
-Know which wireless device needs charging before it runs out.
+GearJuice shows how much battery your wireless mouse, keyboard, headset and controller have left, and about how long it will last.
 
-Battery Tray shows the battery of your wireless mouse, keyboard, headset and controller. It keeps a history of each one and works out about how long it will last. It finds your devices by itself and works without the makers' own apps running.
+Don't run dry. Your gear runs on juice, and this tells you what needs a top-up before it cuts out in the middle of something. It finds your devices by itself, keeps a history of each one, and works without the makers' own apps running.
 
-WHAT YOU GET
+WHAT'S IN THE GLASS
 
 - History for each device over a day, a week or a month, with charging shown
 - Time left for every device that reports a percentage, or time until full while it charges
@@ -79,11 +82,11 @@ WHAT YOU GET
 
 The strip, overlay, widget and alerts are off until you turn them on, so it stays as simple as you like.
 
-YOURS ALONE
+NOTHING ADDED
 
 No account, no adverts, no tracking, and no internet connection of its own. Your history stays on your PC, and you can clear it at any time.
 
-ABOUT TIME LEFT
+HOW LONG THE JUICE LASTS
 
 Time left is an estimate. The app learns it from how you use each device, so it needs some days of use before it settles.
 
@@ -108,10 +111,12 @@ Free and open source. This is an unofficial app, not connected to any device mak
 
 ### What's new in this version
 
-Limit 1,500 characters. **Leave this blank for the first upload**, as Microsoft asks. The text below suits the 4.0 release on GitHub, and can be adapted for the first Store update.
+Limit 1,500 characters. **Leave this blank for the first upload**, as Microsoft asks. The text below suits the 4.0 release on GitHub. The first line is only for people who used the old downloaded version, so leave it out of any Store update.
 
 ```text
 Version 4.0
+
+Battery Tray is now called GearJuice. Exit the old app and start the new one, and your settings and history come with you
 
 - History: a chart for each device over 24 hours, 7 days or 30 days, with charging shown
 - Time left: an estimate for each device that reports a percentage. It needs some days of use to learn
@@ -148,7 +153,7 @@ Free and open source
 
 At least one is required, four or more are recommended and 10 is the most. PNG, 1366 x 768 or larger, up to 50 MB. A caption can have 200 characters.
 
-The four in `screenshots` show the app before version 4.0. Suggested new set, with captions:
+The four in `screenshots` show the app before version 4.0, and three of them show the old name and logo. Suggested new set, with captions:
 
 | Picture | Caption |
 |---|---|
@@ -162,14 +167,14 @@ The four in `screenshots` show the app before version 4.0. Suggested new set, wi
 
 Microsoft asks for no added marketing messages on pictures, and for anything important to be in the top two thirds. The present ones have a headline on them and place some content lower down, so move the words into the captions when retaking them.
 
-A 300 x 300 PNG tile icon is strongly recommended. **Owner:** make it once the new brand is ready.
+A 300 x 300 PNG tile icon is strongly recommended. Use the new logo, a wireless mouse drawn as a glass of juice with a straw, in orange #FF7A00, dark brown #241608 and cream #FFF6E6.
 
 ### Short description
 
 Limit 1,000 characters, but keep it under 270, as some views cut it off there. It appears above the description, so the wording differs.
 
 ```text
-See how much battery your wireless mouse, keyboard, headset and controller have left, and about how long it will last. By the clock, on the taskbar, on the desktop or over a game. No account, no adverts and no internet connection of its own.
+Battery levels for your wireless mouse, keyboard, headset and controller: by the clock, on the taskbar, on the desktop or over a game. With time left, history and alerts, so you don't run dry. No account and no adverts.
 ```
 
 ### Additional system requirements
@@ -198,7 +203,8 @@ taskbar widget
 
 | Field | Limit | Answer |
 |---|---|---|
-| Short title, sort title, voice title | 50, 255 and 255 characters | Leave blank. They are mostly for Xbox |
+| Sort title | 255 characters | Gear Juice. Microsoft offers this field for other ways to spell the name, so people who type it as two words can find it |
+| Short title, voice title | 50 and 255 characters | Leave blank. They are for Xbox |
 | Copyright and trademark info | 200 characters | **Owner.** Optional. The licence file has the copyright line |
 | Additional license terms | 10,000 characters, or one link | https://github.com/jrandall99/battery-tray/blob/main/LICENSE (if left blank, Microsoft's standard terms apply). **Owner:** confirm |
 | Developed by | 255 characters | **Owner.** Optional. The publisher name is always shown |
@@ -212,7 +218,7 @@ Microsoft's pages give no limit for the two boxes below.
 ### Why the app needs runFullTrust
 
 ```text
-Battery Tray is a normal Windows desktop app (.NET Framework, WPF and Windows Forms), packaged as MSIX. It is not a sandboxed app, so it needs runFullTrust to run at all.
+GearJuice is a normal Windows desktop app (.NET Framework, WPF and Windows Forms), packaged as MSIX. It is not a sandboxed app, so it needs runFullTrust to run at all.
 
 It uses this to:
 - ask connected wireless devices for their battery level through the Windows HID functions, and read the levels Windows holds for Bluetooth devices and Xbox controllers
@@ -227,7 +233,7 @@ It does not ask for administrator rights, install drivers or services, put code 
 ### Notes for certification
 
 ```text
-Thank you for testing Battery Tray. No account, sign-in or internet connection is needed.
+Thank you for testing GearJuice. No account, sign-in or internet connection is needed.
 
 Where it is: the window opens the first time the app is started. After that the app runs in the notification area next to the clock, and Windows may place its icon behind the small arrow there. Left click the icon for the window, right click for a menu with Exit. Closing the window leaves the app running on purpose, and it says so once. Starting the app again also opens the window.
 
