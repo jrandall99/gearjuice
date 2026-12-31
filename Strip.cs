@@ -84,13 +84,16 @@ class Strip : Window
         });
     }
 
+    // True once there is somewhere to put it. A place the user chose is enough by itself, as the taskbar is not searched then.
+    public static bool Knows(int own, bool searched, bool searching, int buttons) { return own != int.MinValue || searched && (!searching || buttons > 0); }
+
     // Keeps the strip in place, and out of the way when something covers the taskbar. Runs every 2 seconds, so it has to stay cheap.
     public void Follow()
     {
         if (handle == IntPtr.Zero) return;
         IntPtr bar; Box at; int right;
         Search(120);
-        bool found = Taskbar(out bar, out at, out right), show = any && found && looked != DateTime.MinValue && (!looking || taken.Count > 0) && Uncovered(bar, at);
+        bool found = Taskbar(out bar, out at, out right), show = any && found && Knows(Settings.Get("StripX"), looked != DateTime.MinValue, looking, taken.Count) && Uncovered(bar, at);
         int w = (int)Math.Ceiling(ActualWidth * Scale), h = (int)Math.Ceiling(ActualHeight * Scale), own = Settings.Get("StripX"); int? x = null;
         if (show) x = own != int.MinValue ? Math.Max(at.Left, Math.Min(own, at.Right - w)) : Room.Place(taken, at.Left, at.Right, right, w, (int)(6 * Scale));
         NoRoom = show && x == null;
