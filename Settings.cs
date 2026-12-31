@@ -20,7 +20,7 @@ static class Settings
         { "Percent", new[] { 0, 0, 1 } },
         { "LowAt", new[] { 30, 5, 60 } }, { "CriticalAt", new[] { 15, 1, 50 } },
         { "WhenOff", new[] { 0, 0, 1 } },        // hide the icon, keep it in grey
-        { "Alerts", new[] { 0, 0, 1 } },
+        { "Alerts", new[] { 0, 0, 1 } }, { "SeenIconTip", new[] { 0, 0, 1 } }, { "SeenCloseTip", new[] { 0, 0, 1 } },
         { "Speed", new[] { 1, 0, 2 } },          // quick, normal, gentle
         { "Widget", new[] { 0, 0, 1 } }, { "WidgetLayer", new[] { 0, 0, 1 } }, // on the desktop, above other windows
         { "WidgetSize", new[] { 1, 0, 2 } }, { "WidgetLayout", new[] { 0, 0, 1 } }, // list, row
@@ -94,9 +94,14 @@ static class Settings
 
     public static bool Startup
     {
-        get { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("BatteryTray") != null; }
+        get
+        {
+            if (Store.Installed) return Store.Startup;
+            using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("BatteryTray") != null;
+        }
         set
         {
+            if (Store.Installed) { Store.Startup = value; return; }
             using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
                 if (value) k.SetValue("BatteryTray", Command); else k.DeleteValue("BatteryTray", false);
         }
@@ -105,11 +110,12 @@ static class Settings
     // If the app was moved, startup would silently point at nothing.
     public static void RepairStartup()
     {
+        if (Store.Installed) return;
         using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) if (k == null || k.GetValue("BatteryTray") == null || k.GetValue("BatteryTray") as string == Command) return;
         Startup = true;
     }
 
-    static string Command { get { return "\"" + Application.ExecutablePath + "\""; } }
+    static string Command { get { return "\"" + Application.ExecutablePath + "\" --startup"; } }
 
     // True the very first time the app runs. Turns startup on once only, so a later choice to turn it off is left alone.
     public static bool FirstRun()
@@ -211,7 +217,7 @@ static class DeviceStore
     // Moves a new icon out of the hidden overflow, once for each place the app is run from, so later choices in Windows settings are left alone.
     public static void Pin(Device d)
     {
-        if (d.Pinned) return;
+        if (d.Pinned || Store.Installed) return; // Windows keeps Store apps away from this setting, so the window explains it instead
         using (var root = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings"))
         {
             if (root == null) return;

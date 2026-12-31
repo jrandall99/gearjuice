@@ -56,7 +56,7 @@ static class Tests {
    w.State = "on"; w.Run(32); Eq("comes back once switched on, with a new number", w.D != null && w.D.Slot != slot, true); w.State = "off"; w.Run(60); Eq("and is then listed when off", w.D != null, true);
    Settings.Save("LowAt", 900); Settings.Save("Accent", "rubbish"); Eq("silly saved number is limited", Settings.Get("LowAt"), 60); Eq("silly saved colour is ignored", Settings.Text("Accent"), "#3A6BF0");
    Settings.RepairStartup(); Eq("startup stays off if it was off", Settings.Startup, false);
-   using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Settings.RunKey)) { k.SetValue("BatteryTray", "\"C:\\Old\\BatteryTray.exe\""); Settings.RepairStartup(); Eq("startup follows the app when it is moved", k.GetValue("BatteryTray"), "\"" + System.Windows.Forms.Application.ExecutablePath + "\""); }
+   using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Settings.RunKey)) { k.SetValue("BatteryTray", "\"C:\\Old\\BatteryTray.exe\""); Settings.RepairStartup(); Eq("startup follows the app when it is moved", k.GetValue("BatteryTray"), "\"" + System.Windows.Forms.Application.ExecutablePath + "\" --startup"); }
   } finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Settings.AppKey, false); } }
  // A pretend Razer device that checks the request like a real one: right number, right checksum, busy at first.
  static string RazerRead(byte wants, int busy, byte level, byte failure) {

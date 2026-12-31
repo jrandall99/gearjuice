@@ -109,7 +109,7 @@ static class Art
         using (var brush = new SolidBrush(ink))
         {
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            for (int px = 40; px >= 6; px--)
+            for (int px = Math.Max(40, bmp.Height); px >= 6; px--)
                 using (var f = new Font(fam, px, FontStyle.Bold, GraphicsUnit.Pixel))
                 {
                     float w = g.MeasureString(t, f, PointF.Empty, StringFormat.GenericTypographic).Width;

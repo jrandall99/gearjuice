@@ -175,6 +175,11 @@ class MainWindow : Window
 
     void Devices()
     {
+        if (Store.Installed && !Settings.On("SeenIconTip"))
+        {
+            var tip = Card(null); page.Children.OfType<Border>().Last().Margin = new Thickness(0, 0, 0, 20);
+            Row(tip, "Put the icons next to the clock", IconHelp, Button("Got it", () => { Settings.Set("SeenIconTip", 1); Build(); }));
+        }
         var all = engine.Devices.ToList();
         var on = all.Where(d => d.On).ToList(); var off = all.Where(d => !d.On).ToList();
         if (on.Count > 0) { var c = Card("Switched on"); foreach (var d in on) DeviceRow(c, d); }
@@ -368,16 +373,31 @@ class MainWindow : Window
 
     // ---- General
 
+    const string IconHelp = "Windows hides new icons at first. Click the small arrow next to the clock, then drag them onto the taskbar.";
+
+    static bool StartsWithWindows() { try { return Settings.Startup; } catch (Exception e) { Report.Error(e); return false; } }
+
+    static void Open(string address) { try { Process.Start(address); } catch (Exception e) { Report.Error(e); } }
+
+    void SetStartup(bool on)
+    {
+        try { Settings.Startup = on; if (on && !Settings.Startup) Open("ms-settings:startupapps"); } // turned off in Windows settings, so it can only be turned on again there
+        catch (Exception e) { Report.Error(e); }
+        Build();
+    }
+
     void General()
     {
         var c = Card(null);
-        Row(c, "Start with Windows", null, Toggle(Settings.Startup, v => { try { Settings.Startup = v; } catch (Exception e) { Report.Error(e); Build(); } }));
+        Row(c, "Start with Windows", null, Toggle(StartsWithWindows(), SetStartup));
         Row(c, "When a device is off", "It always stays listed on the Devices page", Choice("WhenOff", "Hide its icon", "Keep it in grey"));
         Row(c, "Low battery alerts", "One notification when a device reaches its low level", Toggle("Alerts"));
         Row(c, "How often to check", "Normal is every 30 seconds. All of them slow right down when you are away from the PC.", Choice("Speed", "Quick", "Normal", "Gentle"));
 
+        Row(c, "Icons not showing?", IconHelp, Button("Taskbar settings", () => Open("ms-settings:taskbar")));
+
         c = Card("About");
-        Row(c, "Battery Tray " + Report.Version, "Free and open source. Not connected to any device maker.", Button("View on GitHub", () => { try { Process.Start(Site); } catch (Exception e) { Report.Error(e); } }));
-        Row(c, "Close Battery Tray", "Icons and the widget go until you start it again", Button("Exit", quit));
+        Row(c, "Battery Tray " + Report.Version + (Store.Installed ? " from the Microsoft Store" : ""), "Free and open source. Not connected to any device maker.", Button("View on GitHub", () => Open(Site)));
+        Row(c, "Stop Battery Tray", "Closing this window leaves it running. Exit stops it until you start it again.", Button("Exit", quit));
     }
 }

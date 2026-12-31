@@ -25,7 +25,7 @@ You can change every colour, and the levels for amber and red, on the Appearance
 3. Double click it. Windows will probably say **Windows protected your PC**, because the app is new and not signed with a paid certificate. Choose **More info**, then **Run anyway**. If you would rather not, you can [build it yourself](#build-it-yourself) from the code here.
 4. The window opens and lists what it found. Switch your devices on if they are missing.
 
-It starts with Windows from then on. You can turn that off on the General page.
+It starts with Windows from then on. You can turn that off on the General page. Closing the window leaves it running next to the clock. To stop it, right click an icon and choose Exit.
 
 If you do not see the icons, click the small arrow next to the clock and drag them out onto the taskbar.
 
@@ -73,6 +73,7 @@ Left click an icon to open the window. Right click for a short menu.
 
 ## Is it safe for my devices and my PC?
 
+- It collects nothing and sends nothing over the internet. See [privacy](PRIVACY.md).
 - It only asks questions and never changes a device's settings. Brands it does not know are never sent anything.
 - It checks every 30 seconds, or every 5 minutes when nobody is using the PC, which leaves devices free to sleep.
 - A device that is off is only looked for through its USB dongle, so that uses none of its own battery.
@@ -85,6 +86,8 @@ Needs 64-bit Windows 10 or 11. The compiler is already included in Windows.
     powershell -ExecutionPolicy Bypass -File build.ps1
 
 This makes `BatteryTray.exe` in the same folder. Add `-Test` to run the checks against simulated devices instead.
+
+`store/pack.ps1` builds the Microsoft Store package from the same code. It says at the top what else it needs.
 
 ## Credits
 

@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Battery Tray")]
 [assembly: AssemblyProduct("Battery Tray")]
-[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
 
 class TrayApp : Form
 {
@@ -28,6 +28,7 @@ class TrayApp : Form
     readonly NotifyIcon spare = new NotifyIcon(); // shown only when no device icon is, so the app can still be reached
     MainWindow window;
     Widget widget;
+    bool quitting;
 
     public TrayApp(bool openWindow)
     {
@@ -89,14 +90,25 @@ class TrayApp : Form
 
     public void OpenWindow()
     {
-        if (window == null) { window = new MainWindow(engine, Quit); window.Closed += (s, e) => window = null; }
+        if (window == null) { window = new MainWindow(engine, Quit); window.Closed += (s, e) => { window = null; if (!quitting) StillRunning(); }; }
         window.Bring();
         engine.DevicesPlugged();
     }
 
+    // Closing the window leaves the app running. With the icons tucked away that looks like quitting, so it is said once.
+    void StillRunning()
+    {
+        if (Settings.On("SeenCloseTip")) return;
+        var from = AnyIcon(); if (!from.Visible) return;
+        Settings.Save("SeenCloseTip", 1);
+        from.ShowBalloonTip(8000, "Battery Tray is still running", "Look next to the clock, or behind the small arrow there. To stop it, right click an icon and choose Exit.", ToolTipIcon.Info);
+    }
+
+    NotifyIcon AnyIcon() { return icons.Values.FirstOrDefault(i => i.Visible) ?? spare; }
+
     void Alert(Device d)
     {
-        NotifyIcon from; if (!icons.TryGetValue(d.Key, out from) || !from.Visible) from = icons.Values.FirstOrDefault(i => i.Visible) ?? spare;
+        NotifyIcon from; if (!icons.TryGetValue(d.Key, out from) || !from.Visible) from = AnyIcon();
         if (from.Visible) from.ShowBalloonTip(5000, d.Name + " is low", d.Last.Text + " left. Time to charge it.", ToolTipIcon.Warning);
     }
 
@@ -157,7 +169,7 @@ class TrayApp : Form
 
     void Quit()
     {
-        tick.Stop(); soon.Stop();
+        quitting = true; tick.Stop(); soon.Stop();
         SystemEvents.UserPreferenceChanged -= ThemeChanged;
         Settings.Changed -= Redraw; engine.Changed -= Redraw;
         engine.Dispose();
@@ -177,7 +189,7 @@ static class Report
     public static string Text()
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Battery Tray device report, version " + Version + ", Windows build " + Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild", "?"));
+        sb.AppendLine("Battery Tray device report, version " + Version + (Store.Installed ? " (Store)" : "") + ", Windows build " + Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild", "?"));
         foreach (var g in Detect.LastHid.GroupBy(d => d.Vid.ToString("X4") + ":" + d.Pid.ToString("X4")).OrderBy(x => x.Key))
         {
             sb.AppendLine().AppendLine(g.Key + "  " + (g.Select(d => d.Product).FirstOrDefault(p => p != "") ?? "(no name)"));
@@ -214,10 +226,13 @@ static class Program
             else File.WriteAllLines(a[1], found.Select(f => (f.Readable ? "" : "[unreadable] ") + f.Kind + " | " + f.Name + " | " + (f.R != null ? f.R.Text + " charging=" + f.R.Charging + " full=" + f.R.Full + " via=" + f.R.Via : f.Off ? "off" : "no answer") + " | " + f.Key));
             return;
         }
+        bool byWindows = a.Contains("--startup");
+        if (Store.Installed) try { Store.RestartAfterUpdate(); byWindows |= Store.StartedByWindows(); } catch (Exception e) { Report.Error(e); }
         bool first;
         using (new Mutex(true, "BatteryTray-single-instance", out first))
         using (var open = new EventWaitHandle(false, EventResetMode.AutoReset, "BatteryTray-open"))
         {
+            if (!first && byWindows) return; // both the Store and the downloaded version are installed and start with Windows: one is enough
             if (!first) { AllowSetForegroundWindow(-1); open.Set(); return; } // started again: show the window of the one already running
             Application.EnableVisualStyles();
             Application.ThreadException += (s, e) => Report.Error(e.Exception);

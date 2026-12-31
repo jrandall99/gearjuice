@@ -2,8 +2,9 @@
 # build.ps1 -Test runs the checks against simulated devices instead.
 param([switch]$Test)
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-$src = 'Hid.cs', 'Readers.cs', 'Settings.cs', 'Engine.cs', 'Art.cs', 'Look.cs', 'MainWindow.cs', 'Widget.cs', 'Tray.cs' | ForEach-Object { "$PSScriptRoot\$_" }
-$common = @('/nologo', "/lib:$net\WPF", '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,WindowsFormsIntegration.dll,System.Xaml.dll', "/resource:$PSScriptRoot\Theme.xaml,Theme.xaml")
+$src = 'Hid.cs', 'Readers.cs', 'Settings.cs', 'Engine.cs', 'Art.cs', 'Look.cs', 'MainWindow.cs', 'Widget.cs', 'Store.cs', 'Tray.cs' | ForEach-Object { "$PSScriptRoot\$_" }
+$md = "$env:WINDIR\System32\WinMetadata" # describes the parts of Windows that Store apps use
+$common = @('/nologo', "/lib:$net\WPF", '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,WindowsFormsIntegration.dll,System.Xaml.dll', "/r:$md\Windows.ApplicationModel.winmd,$md\Windows.Foundation.winmd,System.Runtime.dll,System.Runtime.WindowsRuntime.dll,System.Runtime.InteropServices.WindowsRuntime.dll", "/resource:$PSScriptRoot\Theme.xaml,Theme.xaml")
 if ($Test) {
     $exe = "$env:TEMP\BatteryTrayTests.exe"
     & "$net\csc.exe" $common /main:Tests "/out:$exe" "$PSScriptRoot\tests\Tests.cs" $src
