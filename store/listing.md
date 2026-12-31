@@ -23,9 +23,9 @@ The limits come from Microsoft's own pages, read on 31-12-2026: [listing text](h
 | Category | Utilities + tools |
 | Subcategory | None. The two offered, Backup + manage and File managers, do not fit |
 | Does it access, collect or transmit personal information? | Suggested: **Yes**. It sends nothing, but it reads and keeps device names and Bluetooth addresses on the PC, and people often put their own name in the name of a Bluetooth device. **Owner:** decide |
-| Privacy policy | https://github.com/jrandall99/battery-tray/blob/main/PRIVACY.md (needed whichever answer is given, as Microsoft asks for one from every desktop app, policy 10.5.1) |
-| Website | https://github.com/jrandall99/battery-tray |
-| Support contact | https://github.com/jrandall99/battery-tray/issues |
+| Privacy policy | https://github.com/jrandall99/gearjuice/blob/main/PRIVACY.md (needed whichever answer is given, as Microsoft asks for one from every desktop app, policy 10.5.1) |
+| Website | https://github.com/jrandall99/gearjuice |
+| Support contact | https://github.com/jrandall99/gearjuice/issues |
 | Phone number and address | **Owner.** Microsoft says these are generally not shown to customers. They are optional for individual accounts, and needed for company accounts that offer the app in France |
 | System requirements | Leave blank |
 
@@ -213,7 +213,7 @@ taskbar widget
 | Sort title | 255 characters | Gear Juice. Microsoft offers this field for other ways to spell the name, so people who type it as two words can find it |
 | Short title, voice title | 50 and 255 characters | Leave blank. They are for Xbox |
 | Copyright and trademark info | 200 characters | **Owner.** Optional. The licence file has the copyright line |
-| Additional license terms | 10,000 characters, or one link | https://github.com/jrandall99/battery-tray/blob/main/LICENSE (if left blank, Microsoft's standard terms apply). **Owner:** confirm |
+| Additional license terms | 10,000 characters, or one link | https://github.com/jrandall99/gearjuice/blob/main/LICENSE (if left blank, Microsoft's standard terms apply). **Owner:** confirm |
 | Developed by | 255 characters | **Owner.** Optional. The publisher name is always shown |
 
 ## Submission options

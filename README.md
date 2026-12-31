@@ -2,7 +2,7 @@
 <h1 align="center">GearJuice</h1>
 <p align="center"><b>Juice stats for your wireless gear</b></p>
 <p align="center">See the battery of your wireless mouse, keyboard, headset and controller, and about how long each will last.</p>
-<p align="center"><a href="https://github.com/jrandall99/battery-tray/releases/latest/download/GearJuice.exe"><b>Download for Windows 10 and 11</b></a></p>
+<p align="center"><a href="https://github.com/jrandall99/gearjuice/releases/latest/download/GearJuice.exe"><b>Download for Windows 10 and 11</b></a></p>
 
 ![GearJuice. Don't run dry. A mouse, keyboard and headset with their batteries and time left, on the Devices page, in the desktop widget and in the taskbar strip](docs/overview.png)
 
@@ -24,7 +24,7 @@ You can change the colours on the Appearance page, and the levels for amber and 
 
 ## Install
 
-1. [Download GearJuice.exe](https://github.com/jrandall99/battery-tray/releases/latest/download/GearJuice.exe).
+1. [Download GearJuice.exe](https://github.com/jrandall99/gearjuice/releases/latest/download/GearJuice.exe).
 2. Move it out of Downloads to a folder where it can stay, such as Documents. There is no installer: the app is that one file.
 3. Double click it. Windows will probably say **Windows protected your PC**, because the app is new and not signed with a paid certificate. Choose **More info**, then **Run anyway**. If you would rather not, you can [build it yourself](#build-it-yourself) from the code here.
 4. The window opens and lists what it found. Switch your devices on if they are missing.
@@ -86,7 +86,7 @@ Some limits come from Windows or from the device itself:
 
 I want to hear about problems so I can iron them out, whether that is a missing device, a wrong number or anything else that looks off.
 
-**[Report a problem](https://github.com/jrandall99/battery-tray/issues/new)** and say what happened and which device it was. You need a free GitHub account.
+**[Report a problem](https://github.com/jrandall99/gearjuice/issues/new)** and say what happened and which device it was. You need a free GitHub account.
 
 If a device is missing or shows no battery:
 

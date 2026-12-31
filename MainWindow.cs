@@ -15,7 +15,7 @@ using Forms = System.Windows.Forms;
 
 class MainWindow : Window
 {
-    const string Site = "https://github.com/jrandall99/battery-tray";
+    const string Site = "https://github.com/jrandall99/gearjuice";
     readonly Engine engine;
     readonly Action quit;
     readonly StackPanel page = new StackPanel { Margin = new Thickness(28, 22, 28, 28) };

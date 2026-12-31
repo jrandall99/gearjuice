@@ -22,4 +22,4 @@ GearJuice does not send or sell any information. It has no account, no adverts, 
 
 **Downloaded version.** Follow the steps in the [readme](README.md#install) to delete the app, its settings and its history. If you used the app when it was called Battery Tray, its settings and history were copied to the new name and the old copies were left behind. The readme says where to find those too.
 
-Questions? [Open an issue](https://github.com/jrandall99/battery-tray/issues). Issues are public, so please leave out anything private.
+Questions? [Open an issue](https://github.com/jrandall99/gearjuice/issues). Issues are public, so please leave out anything private.
