@@ -19,11 +19,11 @@ static class Tests {
   foreach (var m in (System.Collections.IEnumerable)typeof(Models).GetField("list", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null)) { var t = m.GetType(); if ((string)t.GetField("Key").GetValue(m) == key) return Show(((Delegate)t.GetField("Read").GetValue(m)).DynamicInvoke(new Fake { On = c => Pad(65, reply) }, "wireless")); } return "no model"; }
  // Runs the real engine against pretend time and a pretend device, so nothing here waits or touches hardware.
  class World {
-  public DateTime Now = new DateTime(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc); public string State = "on"; public int Pct = 50, Asked, Full, Alerts; public bool Plugged = true, Listed = true, Hang, Idle, Unknown; public Engine E;
+  public DateTime Now = new DateTime(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc); public string State = "on"; public int Pct = 50, Asked, Full, Alerts; public bool Plugged = true, Listed = true, Hang, Idle, Unknown, Charging; public Notice Said; public Engine E;
   public World() {
    E = new Engine(a => a(), only => { Asked++; if (only == null) Full++; var l = new List<Found>(); if (Plugged && Listed) l.Add(F()); return l; }, a => { if (!Hang) a(); });
-   E.Clock = () => Now; E.Present = usb => Plugged && usb == 7; E.Changed += () => { }; E.Low += d => Alerts++; }
-  Found F() { return new Found { Key = "t", Name = "Test mouse", Kind = Kind.Mouse, Usb = 7, Off = State == "off", R = State == "on" ? new Reading { Percent = Unknown ? 0 : Pct, Unknown = Unknown, Charging = Unknown, Via = "wireless" } : null }; }
+   E.Clock = () => Now; E.Present = usb => Plugged && usb == 7; E.Changed += () => { }; E.Notify += (d, n) => { Alerts++; Said = n; }; }
+  Found F() { return new Found { Key = "t", Name = "Test mouse", Kind = Kind.Mouse, Usb = 7, Off = State == "off", R = State == "on" ? new Reading { Percent = Unknown ? 0 : Pct, Unknown = Unknown, Charging = Unknown || Charging, Via = "wireless" } : null }; }
   public Device D { get { foreach (var d in E.Devices) return d; return null; } }
   public void Run(int secs) { for (int i = 0; i < secs; i += 2) { Now = Now.AddSeconds(2); E.Tick(Now, Idle); } } // the app ticks every 2 seconds
   public int Until(Func<bool> done) { for (int i = 0; i < 900; i += 2) { if (done()) return i; Run(2); } return -1; } }
@@ -48,6 +48,9 @@ static class Tests {
    w.Listed = false; w.Run(120); Eq("not found but dongle present counts as off, not unplugged", !w.D.On && w.D.Plugged, true); w.Asked = 0; w.Run(120); Eq("and is asked again often", w.Asked >= 9, true); w.Listed = true; Within("so it is quickly back", w.Until(() => w.D.On), 2, 14);
    w.Hang = true; Within("a call that never returns does not leave old numbers", w.Until(() => !w.D.On), 120, 480); w.Hang = false;
    w = new World(); w.Run(60); Settings.Save("Alerts", 1); w.Pct = 29; w.Run(120); Eq("one low alert only", w.Alerts, 1); w.Pct = 80; w.Run(32); w.Pct = 20; w.Run(32); Eq("alerts again after a charge", w.Alerts, 2);
+   w.Pct = 14; w.Run(32); Eq("warns again when nearly empty", w.Alerts + " " + w.Said, "3 VeryLow"); w.Pct = 13; w.Run(120); Eq("but only once", w.Alerts, 3);
+   w.Charging = true; w.Pct = 99; w.Run(32); w.Pct = 100; w.Run(32); Eq("silent about a full battery unless asked", w.Alerts, 3); w.Pct = 99; w.Run(32); Settings.Save("AlertFull", 1); w.Pct = 100; w.Run(90); Eq("says so once when asked", w.Alerts + " " + w.Said, "4 Full");
+   w.Charging = false; w.Pct = 14; w.Run(32); Eq("one warning, not two, when it drops straight to nearly empty", w.Alerts + " " + w.Said, "5 VeryLow"); w.Pct = 20; w.Run(32);
    w.Unknown = true; w.Run(32); Eq("charging without a level keeps the last one", w.D.Status, "20%, charging"); w.Unknown = false; w.Run(32);
    w.E.Rename(w.D, "  My mouse "); Eq("renamed", w.D.Name, "My mouse"); Eq("name survives a restart", new World().D.Name, "My mouse"); Eq("last level survives a restart", new World().D.Last.Text, "20%");
    var again = new World { Listed = false }; again.Run(2); Eq("after a restart, an off device with its dongle in is off, not unplugged", again.D.Status.StartsWith("Off or asleep"), true);
@@ -66,6 +69,29 @@ static class Tests {
   var hid = new List<HidInfo> { new HidInfo { Vid = 0x1532, Pid = razerPid, Feature = 91, Product = "Razer Test Mouse", Path = "x" } }; foreach (var f in Razer.Read(hid, new HashSet<int>(), null)) return f.Kind + " " + Show(f.R); return "none"; }
  static int razerPid = 1;
  static string Pad5(bool five, bool usb, int at, byte value, byte id) { var b = new byte[usb ? 64 : 78]; b[0] = id; for (int i = 1; i < b.Length; i++) b[i] = 0xF9; b[at] = value; return Show(Call(typeof(PlayStation), "Parse", b, five, usb)); }
+ // Feeds in made-up days of use and checks the answers against what was fed in.
+ static Reading At(int pct, bool charging = false) { return new Reading { Percent = pct, Charging = charging }; }
+ static void Use(string key, ref DateTime t, double hours, double from, double perHour, int step, Power state) {
+  for (double h = 0; h <= hours + 1e-9; h += 1 / 60.0) { double p = from + perHour * h; History.Add(key, t.AddHours(h), Math.Max(0, Math.Min(100, (int)(Math.Ceiling(p / step - 1e-6) * step))), state); } t = t.AddHours(hours); }
+ static void Near(string n, double? got, double want, double within) { Eq(n + " (" + (got == null ? "nothing" : got.Value.ToString("0.0")) + ", want " + want + ")", got != null && Math.Abs(got.Value - want) <= within, true); }
+ static void HistoryTests() {
+  string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "BatteryTrayHistoryTest"); History.Folder = dir; History.Clear();
+  var start = DateTime.UtcNow.AddDays(-12); var t = start;
+  Eq("nothing known at first", History.Hours("a", At(80)), null);
+  Use("a", ref t, 0.5, 100, -5, 1, Power.Battery); Eq("too little use to say", History.Hours("a", At(98)), null);
+  Use("a", ref t, 5.5, 97.5, -5, 1, Power.Battery); Near("steady use of 5% an hour", History.Hours("a", At(70)), 14, 0.7);
+  History.Add("a", t, 70, Power.Off); t = t.AddHours(40); Use("a", ref t, 4, 70, -5, 1, Power.Battery); Near("two nights off are not counted as use", History.Hours("a", At(50)), 10, 0.6);
+  t = t.AddHours(30); Use("a", ref t, 2, 30, -5, 1, Power.Battery); Near("nor is time with the PC asleep", History.Hours("a", At(20)), 4, 0.3);
+  Use("a", ref t, 1.5, 20, 40, 1, Power.Charging); Near("time to full", History.Hours("a", At(80, true)), 0.5, 0.05); Near("charging does not upset time left", History.Hours("a", At(80)), 16, 1);
+  Use("b", ref t, 10, 100, -4, 5, Power.Battery); Near("a device that reports in steps of 5", History.Hours("b", At(60)), 15, 2);
+  Use("c", ref t, 1.2, 100, -4, 5, Power.Battery); Eq("one step of 5 is not enough to go on", History.Hours("c", At(95)), null);
+  Use("d", ref t, 6, 100, -10, 1, Power.Battery); Use("d", ref t, 12, 100, -4, 1, Power.Battery); Near("recent use counts, older use fades", History.Hours("d", At(52)), 13, 1);
+  var runs = History.Runs(History.Of("a")); Eq("one charge found", runs.FindAll(r => r.Charging).Count, 1); Eq("it ran from 20 to 80", runs.Find(r => r.Charging).First + "-" + runs.Find(r => r.Charging).Last, "20-80");
+  int n = History.Of("a").Count; typeof(History).GetField("all", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, null); Eq("survives a restart", History.Of("a").Count, n);
+  string file = System.IO.Path.Combine(dir, "history.txt"); System.IO.File.AppendAllText(file, "rubbish\n1\t2\n99999999999999999999\ta\t5\t0\n5\ta\t500\t9\n"); typeof(History).GetField("all", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, null); Eq("damaged lines are skipped", History.Of("a").Count, n);
+  History.Forget("a"); Eq("forgetting removes it from the file", System.IO.File.ReadAllText(file).Contains("\ta\t"), false); Eq("and leaves the others", History.Of("b").Count > 0, true);
+  Eq("rough levels get no estimate", History.Hours("b", new Reading { Percent = 50, Label = "Medium" }), null); Eq("wording", History.Span(0.3) + ", " + History.Span(1.2) + ", " + History.Span(47) + ", " + History.Span(400), "20 min, 1 hour, 45 hours, 200+ hours");
+  System.IO.Directory.Delete(dir, true); History.Folder = dir + "2"; History.Clear(); }
  static int Main() {
   Eq("logitech unified", Logi(0x1004, new byte[] { 84, 4, 0 }, "G PRO X SUPERLIGHT 2", 3), "Mouse G PRO X SUPERLIGHT 2 84%");
   Eq("logitech unified, levels only", Logi(0x1004, new byte[] { 0, 2, 0 }, "MX Keys", 0), "Keyboard MX Keys Low");
@@ -94,5 +120,7 @@ static class Tests {
   razerPid = 3; Eq("razer, asleep", RazerRead(0x3F, 0, 0, 4), "none"); Eq("razer, found as soon as it wakes", RazerRead(0x3F, 0, 204, 0), "Mouse 80% charging");
   razerPid = 4; Eq("razer, no battery", RazerRead(0x55, 0, 9, 0), "none"); Eq("razer, not asked again for a while", RazerRead(0x1F, 0, 204, 0), "none"); Razer.Rescan(); Eq("razer, asked again on refresh", RazerRead(0x1F, 0, 204, 0), "Mouse 80% charging");
   Eq("ps5 cable", Pad5(true, true, 53, 0x17, 1), "70% charging"); Eq("ps5 bluetooth", Pad5(true, false, 54, 0x08, 0x31), "80%"); Eq("ps4 cable", Pad5(false, true, 30, 0x1B, 1), "100% full"); Eq("ps4 bluetooth", Pad5(false, false, 32, 0x05, 0x11), "50%"); Eq("ps5 short report has no battery", Pad5(true, false, 54, 0x08, 1), "none");
-  EngineTests();
+  var bar = new List<Room.Span> { new Room.Span { From = 1300, To = 1900 }, new Room.Span { From = 2500, To = 2900, Tray = true } }; Func<List<Room.Span>, int, int?> put = (t, need) => Room.Place(t, 0, 3000, 2500, need, 10);
+  Eq("strip goes left of the clock icons", put(bar, 300), 2190); Eq("or in the biggest space when that is too small", put(bar, 700), 590); bar[1] = new Room.Span { From = 1950, To = 2400, Tray = true }; Eq("or right of them when they were moved", put(bar, 300), 2440); Eq("nowhere when it is full", put(bar, 1400), null); Eq("trusts Windows when nothing can be read", put(new List<Room.Span>(), 300), 2190);
+  HistoryTests(); EngineTests(); System.IO.Directory.Delete(History.Folder, true);
   Console.WriteLine(bad == 0 ? "all passed" : bad + " failed"); return bad; } }

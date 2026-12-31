@@ -71,8 +71,47 @@ static class Look
         return g;
     }
 
-    // The same shapes as the tray icons, with more detail as there is no number inside.
+    static readonly System.Collections.Generic.Dictionary<int, Geometry> shapes = new System.Collections.Generic.Dictionary<int, Geometry>();
+
+    // Joining shapes is slow and they never change, so each is only made once.
     static Geometry Shape(Kind k)
+    {
+        bool outline = Settings.On("Shapes"); int id = (int)k * 2 + (outline ? 1 : 0); Geometry g;
+        if (!shapes.TryGetValue(id, out g)) { g = outline ? Outline(k) : Solid(k); g.Freeze(); shapes[id] = g; }
+        return g;
+    }
+
+    static Geometry Line(Geometry g) { return g.GetWidenedPathGeometry(new Pen(Brushes.Black, 2.4)); }
+
+    static Geometry Outline(Kind k)
+    {
+        switch (k)
+        {
+            case Kind.Mouse: return Join(Line(Box(6.2, 1.2, 19.6, 29.6, 9.8)), Box(14.8, 6.4, 2.4, 6.6, 1.2));
+            case Kind.Keyboard:
+                return Join(Line(Box(1.2, 6.2, 29.6, 19.6, 3.6)), Box(6, 11, 2.6, 2.6, 1), Box(11.8, 11, 2.6, 2.6, 1), Box(17.6, 11, 2.6, 2.6, 1), Box(23.4, 11, 2.6, 2.6, 1), Box(9, 18, 14, 2.6, 1.2));
+            case Kind.Headset:
+                var arc = new PathFigure { StartPoint = new Point(3.6, 19) }; arc.Segments.Add(new ArcSegment(new Point(28.4, 19), new Size(12.4, 13.6), 0, true, SweepDirection.Clockwise, true));
+                return Join(Line(new PathGeometry(new[] { arc })), Line(Box(3.6, 17.6, 5.6, 11.6, 2)), Line(Box(22.8, 17.6, 5.6, 11.6, 2)));
+            case Kind.Controller:
+                return Join(Line(Box(1.2, 7.2, 29.6, 17.6, 8.6)), Box(9.6, 12.4, 2.3, 7.2, 1), Box(7.15, 14.85, 7.2, 2.3, 1), new EllipseGeometry(new Point(20.6, 18), 1.7, 1.7), new EllipseGeometry(new Point(24, 14), 1.7, 1.7));
+            default: return Join(Line(Box(1.2, 8.2, 26.4, 15.6, 3.6)), Box(28.8, 13, 2.6, 6, 1.2));
+        }
+    }
+
+    public static readonly Geometry BoltShape = Geometry.Parse("M19,1 L6,18 L14.5,18 L12.5,31 L26,13 L17,13 Z");
+    public static Path Bolt(double size, Brush fill) { return new Path { Data = BoltShape, Fill = fill, Width = 32, Height = 32, Stretch = Stretch.None, LayoutTransform = new ScaleTransform(size / 32, size / 32), VerticalAlignment = VerticalAlignment.Center }; }
+
+    public static Path Microphone(double size, Brush fill, bool muted)
+    {
+        var arc = new PathFigure { StartPoint = new Point(6.5, 15) }; arc.Segments.Add(new ArcSegment(new Point(25.5, 15), new Size(9.5, 9.5), 0, true, SweepDirection.Counterclockwise, true));
+        var g = Join(Box(11, 1.5, 10, 18, 5), Line(new PathGeometry(new[] { arc })), Box(14.8, 24, 2.4, 6.5, 1.2));
+        if (muted) { var slash = new LineGeometry(new Point(4, 3), new Point(28, 29)); g = Join(Cut(g, slash.GetWidenedPathGeometry(new Pen(Brushes.Black, 6))), Line(slash)); }
+        return new Path { Data = g, Fill = fill, Width = 32, Height = 32, Stretch = Stretch.None, LayoutTransform = new ScaleTransform(size / 32, size / 32), VerticalAlignment = VerticalAlignment.Center };
+    }
+
+    // The same shapes as the tray icons, with more detail as there is no number inside.
+    static Geometry Solid(Kind k)
     {
         switch (k)
         {
@@ -91,7 +130,7 @@ static class Look
 
     public static Path Glyph(Kind k, double size, Brush fill)
     {
-        var g = Shape(k); g.Freeze();
+        var g = Shape(k);
         // Drawn on the full 32 unit square so every shape lines up.
         return new Path { Data = g, Fill = fill, Width = 32, Height = 32, Stretch = Stretch.None, LayoutTransform = new ScaleTransform(size / 32, size / 32), VerticalAlignment = VerticalAlignment.Center };
     }

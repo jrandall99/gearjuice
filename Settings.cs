@@ -18,13 +18,20 @@ static class Settings
         { "Theme", new[] { 0, 0, 2 } },          // match Windows, light, dark
         { "IconStyle", new[] { 0, 0, 1 } },      // device shapes, number only
         { "Percent", new[] { 0, 0, 1 } },
+        { "Shapes", new[] { 0, 0, 1 } },         // solid, outline
+        { "TaskbarShow", new[] { 0, 0, 2 } },    // icons by the clock, strip, both
+        { "StripStyle", new[] { 0, 0, 3 } }, { "StripBack", new[] { 1, 0, 1 } }, { "StripSign", new[] { 1, 0, 1 } }, { "StripTime", new[] { 0, 0, 1 } }, { "StripBar", new[] { 0, 0, 1 } }, { "StripMic", new[] { 0, 0, 1 } },
+        { "Overlay", new[] { 0, 0, 2 } }, { "OverlayCorner", new[] { 1, 0, 3 } }, { "OverlayKey", new[] { 0, 0, 1 } }, // off, when low, always
+        { "AlertAgain", new[] { 1, 0, 1 } }, { "AlertHour", new[] { 1, 0, 1 } }, { "AlertFull", new[] { 0, 0, 1 } },
+        { "StripX", new[] { int.MinValue, int.MinValue, int.MaxValue } },
+        { "HistoryRange", new[] { 0, 0, 2 } },   // a day, a week, a month
         { "LowAt", new[] { 30, 5, 60 } }, { "CriticalAt", new[] { 15, 1, 50 } },
         { "WhenOff", new[] { 0, 0, 1 } },        // hide the icon, keep it in grey
         { "Alerts", new[] { 0, 0, 1 } }, { "SeenIconTip", new[] { 0, 0, 1 } }, { "SeenCloseTip", new[] { 0, 0, 1 } },
         { "Speed", new[] { 1, 0, 2 } },          // quick, normal, gentle
         { "Widget", new[] { 0, 0, 1 } }, { "WidgetLayer", new[] { 0, 0, 1 } }, // on the desktop, above other windows
-        { "WidgetSize", new[] { 1, 0, 2 } }, { "WidgetLayout", new[] { 0, 0, 1 } }, // list, row
-        { "WidgetOpacity", new[] { 92, 20, 100 } }, { "WidgetNames", new[] { 1, 0, 1 } }, { "WidgetLocked", new[] { 0, 0, 1 } },
+        { "WidgetSize", new[] { 1, 0, 2 } }, { "WidgetLayout", new[] { 0, 0, 4 } }, // list, compact, icon, ring, small
+        { "WidgetOpacity", new[] { 92, 20, 100 } }, { "WidgetNames", new[] { 1, 0, 1 } }, { "WidgetLocked", new[] { 0, 0, 1 } }, { "WidgetTime", new[] { 1, 0, 1 } },
         { "WidgetX", new[] { int.MinValue, int.MinValue, int.MaxValue } }, { "WidgetY", new[] { int.MinValue, int.MinValue, int.MaxValue } }
     };
 

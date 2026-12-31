@@ -19,8 +19,8 @@ Get-Process BatteryTray -ErrorAction SilentlyContinue | Where-Object Path -like 
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory $app | Out-Null
 
-$src = 'Hid', 'Readers', 'Settings', 'Engine', 'Art', 'Look', 'MainWindow', 'Widget', 'Store', 'Tray' | ForEach-Object { "$root\$_.cs" }
-$refs = @('/nologo', '/optimize+', "/lib:$net\WPF", '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,WindowsFormsIntegration.dll,System.Xaml.dll',
+$src = 'Hid', 'Readers', 'Settings', 'Engine', 'History', 'Art', 'Look', 'Cell', 'Chart', 'Strip', 'Room', 'Card', 'Mic', 'Overlay', 'MainWindow', 'Widget', 'Store', 'Tray' | ForEach-Object { "$root\$_.cs" }
+$refs = @('/nologo', '/optimize+', "/lib:$net\WPF", '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,WindowsFormsIntegration.dll,System.Xaml.dll,UIAutomationClient.dll,UIAutomationTypes.dll',
     "/r:$md\Windows.ApplicationModel.winmd,$md\Windows.Foundation.winmd,System.Runtime.dll,System.Runtime.WindowsRuntime.dll,System.Runtime.InteropServices.WindowsRuntime.dll", "/resource:$root\Theme.xaml,Theme.xaml")
 Invoke-Tool "$net\csc.exe" @refs /target:winexe "/win32icon:$root\app.ico" "/out:$app\BatteryTray.exe" @src
 Invoke-Tool "$net\csc.exe" @refs /main:Icons "/out:$out\Icons.exe" "$PSScriptRoot\Icons.cs" @src

@@ -86,7 +86,7 @@ class Widget : Window
     void Fill()
     {
         double s = new[] { 0.85, 1.0, 1.3 }[Settings.Get("WidgetSize")];
-        bool row = Settings.Get("WidgetLayout") == 1, names = Settings.On("WidgetNames");
+        int layout = Settings.Get("WidgetLayout"); bool row = layout > 0, times = Settings.On("WidgetTime"), names = Settings.On("WidgetNames");
         var back = ((SolidColorBrush)Resources["Card"]).Color; back.A = (byte)(Settings.Get("WidgetOpacity") * 255 / 100);
         box.Background = new SolidColorBrush(back); box.SetResourceReference(Border.BorderBrushProperty, "Line");
         box.Padding = new Thickness(16, 12, 16, 12); box.LayoutTransform = new ScaleTransform(s, s);
@@ -95,28 +95,40 @@ class Widget : Window
         foreach (var d in on)
         {
             var brush = Look.Level(d.Last, true); bool first = d == on[0];
-            string text = d.Last.Label ?? d.Last.Percent + "%";
+            string text = d.Last.Label ?? d.Last.Percent + "%", left = History.Left(d); if (left.StartsWith("about ")) left = left.Substring(6);
+            var time = new TextBlock { Text = left, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis }; time.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); bool timed = times && left != "";
             var number = new TextBlock { Text = text, FontFamily = Look.Display, FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             var name = new TextBlock { Text = d.Name, FontSize = 12.5, MaxWidth = row ? 100 : 196, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             name.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             FrameworkElement item;
             if (row)
             {
-                var v = new StackPanel { Width = names ? 104 : 56 };
-                var glyph = Look.Glyph(d.Kind, 26, brush); glyph.HorizontalAlignment = HorizontalAlignment.Center; v.Children.Add(glyph);
-                number.HorizontalAlignment = name.HorizontalAlignment = HorizontalAlignment.Center; number.Margin = new Thickness(0, 4, 0, 0); v.Children.Add(number);
+                var v = new StackPanel(); if (names) v.Width = 104; else v.MinWidth = 40;
+                if (layout == 1)
+                {
+                    var glyph = Look.Glyph(d.Kind, 26, brush); glyph.HorizontalAlignment = HorizontalAlignment.Center; v.Children.Add(glyph);
+                    number.HorizontalAlignment = HorizontalAlignment.Center; number.Margin = new Thickness(0, 4, 0, 0); v.Children.Add(number);
+                }
+                else
+                {
+                    var cell = Cell.Make(d.Kind, d.Last, true, layout == 2 ? CellStyle.Icon : layout == 3 ? CellStyle.Ring : CellStyle.Small, !Settings.DarkWindow);
+                    cell.HorizontalAlignment = HorizontalAlignment.Center; if (layout == 3) cell.LayoutTransform = new ScaleTransform(1.35, 1.35); v.Children.Add(cell);
+                }
+                name.HorizontalAlignment = time.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, layout == 1 ? 0 : 5, 0, 0);
                 if (names) v.Children.Add(name);
-                item = v; item.Margin = new Thickness(first ? 0 : 10, 0, 0, 0);
+                if (timed) v.Children.Add(time);
+                item = v; item.Margin = new Thickness(first ? 0 : names ? 10 : 14, 0, 0, 0);
             }
             else
             {
-                var g = new DockPanel { Width = names ? 290 : 118 };
+                var g = new DockPanel { Width = names ? 290 : timed ? 180 : 118 };
                 var glyph = Look.Glyph(d.Kind, 22, brush); glyph.Margin = new Thickness(0, 0, 12, 0); g.Children.Add(glyph);
                 DockPanel.SetDock(number, Dock.Right); g.Children.Add(number);
-                if (names) g.Children.Add(name); else g.Children.Add(new Border());
+                name.HorizontalAlignment = HorizontalAlignment.Left;
+                var about = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; if (names) about.Children.Add(name); if (timed) about.Children.Add(time); g.Children.Add(about);
                 item = g; item.Margin = new Thickness(0, first ? 0 : 11, 0, 0);
             }
-            item.ToolTip = d.Name + ": " + d.Status; p.Children.Add(item);
+            var dev = d; Card.Attach(item, () => Card.Make(dev, DateTime.UtcNow)); p.Children.Add(item);
         }
         if (on.Count == 0) { var t = new TextBlock { Text = engine.Ready ? "Nothing switched on" : "Looking for devices...", FontSize = 12.5 }; t.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); p.Children.Add(t); }
         box.Child = p;

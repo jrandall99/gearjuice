@@ -5,6 +5,8 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 
+enum Notice { Low, VeryLow, Hour, Full }
+
 class Device
 {
     public string Key, Model, Alias;
@@ -17,7 +19,7 @@ class Device
     public bool Plugged;     // it, or its dongle, is connected
     public int Offs, Misses; // unanswered or refused checks in a row
     public DateTime Next;    // when to ask again, ahead of the normal round
-    public bool Warned;
+    public bool Warned, WarnedAgain, WarnedHour;
 
     public string Name { get { return string.IsNullOrEmpty(Alias) ? Model : Alias; } }
 
@@ -57,7 +59,7 @@ class Engine : IDisposable
     public List<Found> Unreadable = new List<Found>();
     public bool Ready;                        // the first round has finished
     public event Action Changed;              // something worth redrawing
-    public event Action<Device> Low;
+    public event Action<Device, Notice> Notify;
 
     // Replaceable for tests. All times are UTC, so summer time and travel change nothing.
     public Func<DateTime> Clock = () => DateTime.UtcNow;
@@ -162,7 +164,8 @@ class Engine : IDisposable
             if (f.R.Unknown) { f.R.Percent = old == null ? 50 : old.Percent; f.R.Label = old == null ? "?" : old.Label; }
             d.Last = f.R; d.Last.At = now; d.On = true; d.Offs = d.Misses = 0;
             if (old == null || old.Percent != d.Last.Percent || old.Label != d.Last.Label || now - old.At > TimeSpan.FromMinutes(10)) DeviceStore.SaveLast(d);
-            Warn(d);
+            History.Add(d.Key, now, d.Last.Percent, d.Last.Full ? Power.Full : d.Last.Charging ? Power.Charging : Power.Battery);
+            Warn(d, old);
             return !wasOn || !wasPlugged || old == null || old.Percent != d.Last.Percent || old.Label != d.Last.Label || old.Charging != d.Last.Charging || old.Full != d.Last.Full || old.Via != d.Last.Via;
         }
         if (f != null && !f.Off) d.Misses++; else d.Offs++;
@@ -170,19 +173,34 @@ class Engine : IDisposable
         {
             // A clear "off" or an unplugged dongle only needs confirming once. Silence needs longer, as links drop out briefly.
             bool gone = d.Offs >= 2 || d.Misses >= 3 && (now - d.Last.At).Duration() >= SilentFor;
-            if (gone) { d.On = false; DeviceStore.SaveLast(d); }
+            if (gone) { d.On = false; DeviceStore.SaveLast(d); History.Add(d.Key, now, d.Last.Percent, Power.Off); }
             else d.Next = now + TimeSpan.FromSeconds(d.Offs > 0 ? 3 : 8);
         }
         if (!d.On && d.Plugged) d.Next = now + OffRound;
         return wasOn != d.On || wasPlugged != d.Plugged;
     }
 
-    void Warn(Device d)
+    // Each warning is given once, and at most one at a time. Charging the device makes them ready again.
+    void Warn(Device d, Reading old)
     {
-        int low = Settings.Get("LowAt");
-        if (d.Last.Charging || d.Last.Full || d.Last.Percent > low + 5) d.Warned = false;
-        else if (d.Last.Percent <= low && !d.Warned) { d.Warned = true; if (Settings.On("Alerts") && Low != null) Low(d); }
+        var r = d.Last; int low = Settings.Get("LowAt"), critical = Math.Min(low, Settings.Get("CriticalAt")); Notice? say = null;
+        if (r.Charging || r.Full)
+        {
+            d.Warned = d.WarnedAgain = d.WarnedHour = false;
+            if (Done(r) && old != null && old.Charging && !Done(old) && Settings.On("AlertFull") && Notify != null) Notify(d, Notice.Full);
+            return;
+        }
+        var hours = History.Hours(d.Key, r);
+        if (r.Percent > low + 5) d.Warned = false;
+        if (r.Percent > critical + 5) d.WarnedAgain = false;
+        if (hours == null || hours > 1.5) d.WarnedHour = false;
+        if (hours <= 1 && !d.WarnedHour) { d.WarnedHour = true; if (Settings.On("AlertHour")) say = Notice.Hour; }
+        if (r.Percent <= low && !d.Warned) { d.Warned = true; say = Notice.Low; }
+        if (r.Percent <= critical && !d.WarnedAgain) { d.WarnedAgain = true; if (Settings.On("AlertAgain") || say == Notice.Low) say = Notice.VeryLow; }
+        if (say != null && Settings.On("Alerts") && Notify != null) Notify(d, say.Value);
     }
+
+    static bool Done(Reading r) { return r.Full || r.Charging && r.Percent >= 100 && !r.Unknown; }
 
     // Some dongles announce a device switching on or off, which beats waiting for the next check.
     void Listen()
@@ -215,7 +233,7 @@ class Engine : IDisposable
         DeviceStore.SaveAlias(d); Changed();
     }
 
-    public void Forget(Device d) { devices.Remove(d.Key); forgotten.Add(d.Key); DeviceStore.Forget(d); Changed(); }
+    public void Forget(Device d) { devices.Remove(d.Key); forgotten.Add(d.Key); DeviceStore.Forget(d); History.Forget(d.Key); Changed(); }
 
     public void Dispose() { disposed = true; foreach (var l in listeners.Values) l.Dispose(); listeners.Clear(); }
 }

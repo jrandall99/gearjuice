@@ -43,7 +43,7 @@ class MainWindow : Window
         brand.Children.Add(logo);
         brand.Children.Add(new TextBlock { Text = "Battery Tray", FontFamily = Look.Display, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
         side.Children.Add(brand);
-        foreach (var n in new[] { "Devices", "Appearance", "Widget", "General" })
+        foreach (var n in new[] { "Devices", "History", "Taskbar", "Widget", "In games", "Alerts", "Appearance", "General" })
         {
             string name = n;
             var r = new RadioButton { Content = n, GroupName = "nav", IsChecked = n == current, Style = (Style)Resources["Nav"] };
@@ -69,8 +69,7 @@ class MainWindow : Window
     {
         Look.Paint(Resources);
         var h = new WindowInteropHelper(this).Handle; if (h != IntPtr.Zero) Look.TitleBar(h);
-        if (current == "Devices" && renaming == null) Build();
-        else if (current == "Appearance" && preview != null) FillPreview();
+        if (current == "Devices" && renaming == null || current == "Taskbar" || current == "History" && !page.IsMouseOver) Build();
     }
 
     void Build()
@@ -79,7 +78,17 @@ class MainWindow : Window
         var had = Keyboard.FocusedElement as FrameworkElement; string focus = had != null && page.IsAncestorOf(had) ? AutomationProperties.GetName(had) : "";
         page.Children.Clear(); preview = null;
         page.Children.Add(new TextBlock { Text = current, FontFamily = Look.Display, FontSize = 25, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 16) });
-        if (current == "Devices") Devices(); else if (current == "Appearance") Appearance(); else if (current == "Widget") WidgetPage(); else General();
+        switch (current)
+        {
+            case "Devices": Devices(); break;
+            case "History": HistoryPage(); break;
+            case "Taskbar": TaskbarPage(); break;
+            case "Widget": WidgetPage(); break;
+            case "In games": GamesPage(); break;
+            case "Alerts": AlertsPage(); break;
+            case "Appearance": Appearance(); break;
+            default: General(); break;
+        }
         if (focus != "") { page.UpdateLayout(); var now = Named(page, focus); if (now != null) now.Focus(); }
     }
 
@@ -142,6 +151,7 @@ class MainWindow : Window
         for (int i = 0; i < options.Length; i++)
         {
             int n = i; var r = new RadioButton { Content = options[i], GroupName = setting, IsChecked = Settings.Get(setting) == i, Style = (Style)Resources["Seg"] };
+            AutomationProperties.SetName(r, options[i]);
             r.Checked += (s, e) => Settings.Set(setting, n); p.Children.Add(r);
         }
         var b = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(2), Child = p, BorderThickness = new Thickness(1) };
@@ -224,6 +234,7 @@ class MainWindow : Window
         var rename = Link("Rename", () => Rename(d, line)); rename.Margin = new Thickness(6, 1, 0, 0); AutomationProperties.SetName(rename, "Rename " + d.Name); line.Children.Add(rename);
         mid.Children.Add(line);
         string about = d.On ? (d.Last.Full ? "Fully charged" : d.Last.Charging ? "Charging" : "On battery") + (string.IsNullOrEmpty(d.Last.Via) ? "" : ", " + d.Last.Via) : d.Status;
+        string left = History.Left(d); if (left != "") about += "  \u00B7  " + left;
         if (d.Name != d.Model) about = d.Model + "  \u00B7  " + about;
         var sub = Say(about, "Muted", 12); sub.Margin = new Thickness(0, 2, 0, 0); mid.Children.Add(sub);
         Grid.SetColumn(mid, 1); g.Children.Add(mid);
@@ -276,6 +287,120 @@ class MainWindow : Window
         box.Focus(); box.SelectAll();
     }
 
+    // ---- History
+
+    static string Day(DateTime utc)
+    {
+        var t = utc.ToLocalTime(); int ago = (DateTime.Today - t.Date).Days;
+        return (ago == 0 ? "Today" : ago == 1 ? "Yesterday" : t.ToString("d MMM")) + ", " + t.ToString("HH:mm");
+    }
+
+    static StackPanel Stat(string title, string value)
+    {
+        var p = new StackPanel { Margin = new Thickness(0, 0, 10, 0) }; p.Children.Add(Say(title, "Muted", 11.5));
+        var v = Say(value, "Text", 15); v.FontWeight = FontWeights.SemiBold; v.Margin = new Thickness(0, 2, 0, 0); p.Children.Add(v); return p;
+    }
+
+    void HistoryPage()
+    {
+        int days = new[] { 1, 7, 30 }[Settings.Get("HistoryRange")]; var now = DateTime.UtcNow;
+        var pick = Choice("HistoryRange", "24 hours", "7 days", "30 days"); pick.HorizontalAlignment = HorizontalAlignment.Left;
+        foreach (var r in ((StackPanel)pick.Child).Children.OfType<RadioButton>()) r.Checked += (s, e) => Dispatcher.BeginInvoke(new Action(Build));
+        page.Children.Add(pick);
+        var shown = engine.Devices.Where(d => History.Of(d.Key).Any(s => s.At > now.AddDays(-days))).OrderByDescending(d => d.On).ToList();
+        if (shown.Count == 0) Add(Card(""), Say("Nothing recorded yet. Leave the app running and this fills in by itself.", "Muted"));
+        foreach (var d in shown)
+        {
+            var all = History.Of(d.Key); var c = Card(d.Name); var p = new StackPanel();
+            var seen = all.Where(s => s.At > now.AddDays(-days) && s.State != Power.Off).ToList(); var charge = History.Runs(all).LastOrDefault(r => r.Charging && r.Last > r.First);
+            var hours = d.On ? History.Hours(d.Key, d.Last) : null; var life = d.Last != null && d.Last.Label != null ? null : History.FullLife(d.Key);
+            var stats = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+            stats.Children.Add(Stat(hours != null && d.Last.Charging ? "Until full" : "Time left", hours != null ? History.Span(hours.Value) : !d.On ? "Off" : d.Last.Full ? "Full" : d.Last.Label != null ? "Not known" : "Still learning"));
+            stats.Children.Add(Stat("A full charge lasts", life == null ? "Still learning" : History.Span(life.Value)));
+            stats.Children.Add(Stat("Lowest and highest", seen.Count == 0 ? "None" : seen.Min(s => s.Percent) + "% to " + seen.Max(s => s.Percent) + "%"));
+            stats.Children.Add(Stat("Last charged", d.On && d.Last.Charging ? "Charging now" : charge == null ? "Not seen yet" : Day(charge.To)));
+            p.Children.Add(stats);
+            var chart = new Chart(all, now, days, days == 1 ? hours : null, d.On ? d.Last : null) { Margin = new Thickness(0, 14, 0, 0) };
+            AutomationProperties.SetName(chart, d.Name + " battery over the last " + (days == 1 ? "24 hours" : days + " days") + (seen.Count == 0 ? "" : ", from " + seen.Min(s => s.Percent) + "% to " + seen.Max(s => s.Percent) + "%"));
+            p.Children.Add(chart); Add(c, p);
+        }
+        var foot = new DockPanel { Margin = new Thickness(0, 18, 0, 0) }; var clear = Button("Clear history", () => { if (MessageBox.Show(this, "Delete the battery history of every device? Time left has to be learned again.", "Clear history", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK) { History.Clear(); Build(); } });
+        DockPanel.SetDock(clear, Dock.Right); foot.Children.Add(clear);
+        var why = Say("Shaded parts are charging, dashes are the forecast, and gaps are when it was off or the PC was asleep. Kept for 30 days, only on this PC.", "Muted", 12); why.Margin = new Thickness(2, 0, 18, 0); foot.Children.Add(why); page.Children.Add(foot);
+    }
+
+    // ---- Taskbar
+
+    void TaskbarPage()
+    {
+        bool light = Settings.WindowsUsesLight("SystemUsesLightTheme"); int show = Settings.Get("TaskbarShow");
+        var c = Card(null);
+        Row(c, "Show batteries as", null, Choice("TaskbarShow", "Icons by the clock", "Strip", "Both"));
+
+        var title = Say(show == 0 ? "Strip styles. Pick one to turn the strip on." : "Strip styles", "Muted", 12.5); title.FontWeight = FontWeights.SemiBold; title.Margin = new Thickness(2, 20, 0, 7); page.Children.Add(title);
+        var samples = new[] { Tuple.Create(Kind.Headset, 55, false, "9h"), Tuple.Create(Kind.Mouse, 78, false, "31h"), Tuple.Create(Kind.Keyboard, 50, true, "40m"), Tuple.Create(Kind.Controller, 12, false, "1h") };
+        for (int i = 0; i < 4; i++)
+        {
+            int n = i; var style = (CellStyle)i; var row = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var s in samples) Strip.Put(row, Cell.Make(s.Item1, new Reading { Percent = s.Item2, Charging = s.Item3 }, true, style, light, Settings.On("StripTime") ? s.Item4 : null, Settings.On("StripSign"), Settings.On("StripBar")), style);
+            if (Settings.On("StripMic")) Strip.Put(row, Strip.Microphone(true, light), style);
+            var name = new TextBlock { Text = style.ToString(), FontSize = 14, FontWeight = FontWeights.SemiBold, Width = 96, VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(light ? Color.FromRgb(23, 24, 28) : Color.FromRgb(243, 244, 246)) };
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Height = 52 }; line.Children.Add(name); line.Children.Add(row);
+            var r = new RadioButton { Content = line, GroupName = "StripStyle", IsChecked = show > 0 && Settings.Get("StripStyle") == i, Style = (Style)Resources["Pick"], Margin = new Thickness(0, 0, 0, 7), Background = new SolidColorBrush(light ? Color.FromRgb(232, 234, 238) : Color.FromRgb(32, 34, 40)) };
+            AutomationProperties.SetName(r, style + " strip style");
+            r.Checked += (s, e) => { if (Settings.Get("TaskbarShow") == 0) Settings.Save("TaskbarShow", 1); Settings.Set("StripStyle", n); }; page.Children.Add(r);
+        }
+        c = Card("Strip options");
+        Row(c, "Show the % sign", null, Toggle("StripSign"));
+        Row(c, "Show time left instead of %", "Once enough is known about a device", Toggle("StripTime"));
+        Row(c, "Level bar under the number", null, Toggle("StripBar"));
+        Row(c, "Microphone", "Live or muted. Click it to switch. It never listens.", Toggle("StripMic"));
+        Row(c, "Background", "Keeps it readable on a see-through taskbar", Toggle("StripBack"));
+        Row(c, "Position", Strip.NoRoom && show > 0 ? "There is no empty space for this style. Try Ring or Compact, or drag it somewhere yourself." : "It finds an empty space by itself. Drag it to put it somewhere else.", Button("Automatic", () => Settings.Set("StripX", int.MinValue)));
+
+        c = Card("Icons by the clock");
+        preview = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        Add(c, new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 14, 12, 14), Child = preview }); FillPreview();
+        Row(c, "Style", null, Choice("IconStyle", "Device shapes", "Number only"));
+        Row(c, "Show the % sign in icons", "Makes the number smaller, so it can be hard to read on small screens", Toggle("Percent"));
+        Row(c, "Icons not showing?", IconHelp, Button("Taskbar settings", () => Open("ms-settings:taskbar")));
+    }
+
+    // ---- In games
+
+    void GamesPage()
+    {
+        var c = Card(null);
+        Row(c, "Show batteries over full-screen games", null, Choice("Overlay", "Off", "Only when low", "Always"));
+        Row(c, "Corner", null, Choice("OverlayCorner", "Top left", "Top right", "Bottom left", "Bottom right"));
+        Row(c, "Shortcut", TrayApp.KeyTaken ? "Ctrl+Alt+B is already used by another app" : "Ctrl+Alt+B shows every battery for 5 seconds, in a game or not", Toggle(Settings.On("OverlayKey"), v => { Settings.Set("OverlayKey", v ? 1 : 0); Build(); }));
+        c = Card("Good to know");
+        Add(c, Say("Nothing is put inside the game, and clicks go straight through. If you do not see it, set the game to borderless or windowed full screen.", "Muted", 12.5));
+        var sample = Overlay.List(new[] { Tuple.Create(Kind.Headset, "Headset", new Reading { Percent = 55 }, "9h"), Tuple.Create(Kind.Mouse, "Mouse", new Reading { Percent = 12 }, "2h") });
+        Add(c, new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 16, 12), Background = new SolidColorBrush(Color.FromRgb(17, 18, 21)), HorizontalAlignment = HorizontalAlignment.Left, Child = sample });
+    }
+
+    // ---- Alerts
+
+    void AlertsPage()
+    {
+        var c = Card(null);
+        Row(c, "Low battery alerts", "One notification when a device reaches " + Settings.Get("LowAt") + "%", Toggle("Alerts"));
+        Row(c, "Again when nearly empty", "At " + Settings.Get("CriticalAt") + "%", Toggle("AlertAgain"));
+        Row(c, "With about an hour left", "Worked out from how you use each device", Toggle("AlertHour"));
+        Row(c, "Fully charged", "So it does not have to stay plugged in", Toggle("AlertFull"));
+        c = Card("Levels"); Levels(c);
+    }
+
+    void Levels(StackPanel c)
+    {
+        StackPanel low = null, critical = null; // very low can never be above low
+        low = Range("LowAt", 5, 60, 5, n => { var s = (Slider)critical.Children[0]; if (s.Value > n) s.Value = n; });
+        critical = Range("CriticalAt", 5, 50, 5, n => { var s = (Slider)low.Children[0]; if (s.Value < n) s.Value = n; });
+        Row(c, "Low from", "Also decides when the colours change", low);
+        Row(c, "Very low from", null, critical);
+    }
+
     // ---- Appearance
 
     StackPanel preview;
@@ -304,22 +429,13 @@ class MainWindow : Window
         Row(c, "Theme", null, Choice("Theme", "Match Windows", "Light", "Dark"));
         Row(c, "Accent colour", "Used for switches, highlights and the logo", Swatches());
 
-        c = Card("Taskbar icons");
-        preview = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        Add(c, new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 14, 12, 14), Child = preview }); FillPreview();
-        Row(c, "Style", null, Choice("IconStyle", "Device shapes", "Number only"));
-        Row(c, "Show the % sign", "Makes the number smaller, so it can be hard to read on small screens", Toggle("Percent"));
+        Row(c, "Device shapes", "In this window, the strip, the widget and the game overlay", Choice("Shapes", "Solid", "Outline"));
 
         c = Card("Battery colours");
         ColourRow(c, "Normal", "Automatic is white, or dark on a light taskbar", "NormalColour");
         ColourRow(c, "Charging", null, "ChargingColour");
         ColourRow(c, "Low", null, "LowColour");
         ColourRow(c, "Very low", null, "CriticalColour");
-        StackPanel low = null, critical = null; // very low can never be above low
-        low = Range("LowAt", 5, 60, 5, n => { var s = (Slider)critical.Children[0]; if (s.Value > n) s.Value = n; });
-        critical = Range("CriticalAt", 5, 50, 5, n => { var s = (Slider)low.Children[0]; if (s.Value < n) s.Value = n; });
-        Row(c, "Low from", null, low);
-        Row(c, "Very low from", null, critical);
     }
 
     StackPanel Swatches()
@@ -360,8 +476,9 @@ class MainWindow : Window
         Row(c, "Show the desktop widget", "Lists every device that is switched on. Drag it anywhere.", Toggle("Widget"));
         c = Card("Look");
         Row(c, "Size", null, Choice("WidgetSize", "Small", "Medium", "Large"));
-        Row(c, "Layout", null, Choice("WidgetLayout", "List", "Row"));
+        Row(c, "Layout", null, Choice("WidgetLayout", "List", "Compact", "Icon", "Ring", "Small"));
         Row(c, "Show device names", null, Toggle("WidgetNames"));
+        Row(c, "Show time left", "Once enough is known about a device", Toggle("WidgetTime"));
         Row(c, "Background strength", "Lower lets more of the desktop show through", Range("WidgetOpacity", 20, 100, 4));
         c = Card("Behaviour");
         Row(c, "Position", null, Choice("WidgetLayer", "On the desktop", "Above other windows"));
@@ -391,10 +508,7 @@ class MainWindow : Window
         var c = Card(null);
         Row(c, "Start with Windows", null, Toggle(StartsWithWindows(), SetStartup));
         Row(c, "When a device is off", "It always stays listed on the Devices page", Choice("WhenOff", "Hide its icon", "Keep it in grey"));
-        Row(c, "Low battery alerts", "One notification when a device reaches its low level", Toggle("Alerts"));
         Row(c, "How often to check", "Normal is every 30 seconds. All of them slow right down when you are away from the PC.", Choice("Speed", "Quick", "Normal", "Gentle"));
-
-        Row(c, "Icons not showing?", IconHelp, Button("Taskbar settings", () => Open("ms-settings:taskbar")));
 
         c = Card("About");
         Row(c, "Battery Tray " + Report.Version + (Store.Installed ? " from the Microsoft Store" : ""), "Free and open source. Not connected to any device maker.", Button("View on GitHub", () => Open(Site)));

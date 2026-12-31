@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Battery Tray")]
 [assembly: AssemblyProduct("Battery Tray")]
-[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyVersion("4.0.0.0")]
 
 class TrayApp : Form
 {
@@ -28,6 +28,9 @@ class TrayApp : Form
     readonly NotifyIcon spare = new NotifyIcon(); // shown only when no device icon is, so the app can still be reached
     MainWindow window;
     Widget widget;
+    Strip strip;
+    Overlay overlay;
+    bool keyOn;
     bool quitting;
 
     public TrayApp(bool openWindow)
@@ -46,15 +49,52 @@ class TrayApp : Form
 
         engine = new Engine(OnUi, Detect.All);
         engine.Changed += Redraw;
-        engine.Low += d => Alert(d);
+        engine.Notify += Alert;
         Settings.Changed += Redraw;
         SystemEvents.UserPreferenceChanged += ThemeChanged;
 
-        tick.Interval = 2000; tick.Tick += (s, e) => engine.Tick(); tick.Start();
+        tick.Interval = 2000; tick.Tick += (s, e) => { engine.Tick(); Extras(); }; tick.Start();
         soon.Interval = 1500; soon.Tick += (s, e) => { soon.Stop(); engine.DevicesPlugged(); };
         engine.Tick();
         if (openWindow) OnUi(OpenWindow);
         Redraw();
+    }
+
+    // The strip and the overlay react to what else is on screen, so they are looked at every 2 seconds. Nothing happens here when both are off.
+    void Extras()
+    {
+        try
+        {
+            if (strip != null) { if (Settings.On("StripMic") && Mic.Check()) strip.Refresh(); else strip.Follow(); }
+            if (overlay != null) overlay.Follow();
+        }
+        catch (Exception e) { Report.Error(e); }
+    }
+
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, int with, int key);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+    public static bool KeyTaken; // another app already uses the shortcut
+
+    void ShowExtras()
+    {
+        bool wantStrip = Settings.Get("TaskbarShow") > 0, wantKey = Settings.On("OverlayKey");
+        if (!wantStrip && strip != null) { var old = strip; strip = null; old.Close(); }
+        if (wantStrip)
+        {
+            if (Settings.On("StripMic")) Mic.Check();
+            if (strip == null) { strip = new Strip(engine, OpenWindow, menu); strip.Closed += (s, e) => { if (s == strip) strip = null; }; strip.Show(); }
+            strip.Refresh();
+        }
+        if (wantKey != keyOn)
+        {
+            if (wantKey) { keyOn = RegisterHotKey(Handle, 1, 0x4003, 0x42); KeyTaken = !keyOn; } // Ctrl+Alt+B
+            else { UnregisterHotKey(Handle, 1); keyOn = false; KeyTaken = false; }
+        }
+        if (!wantKey) KeyTaken = false;
+        bool wantOverlay = Settings.Get("Overlay") > 0 || keyOn;
+        if (!wantOverlay && overlay != null) { overlay.Close(); overlay = null; }
+        if (wantOverlay && overlay == null) overlay = new Overlay(engine);
+        if (overlay != null) overlay.Follow();
     }
 
     public void OnUi(Action a)
@@ -75,6 +115,7 @@ class TrayApp : Form
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == explorerStarted && widget != null) { var old = widget; widget = null; try { old.Close(); } catch (InvalidOperationException) { } OnUi(Redraw); } // the desktop it belonged to is gone
+        if (m.Msg == 0x312 && overlay != null) overlay.Peek(); // the shortcut
         if (m.Msg == 0x219 && soon != null) { soon.Stop(); soon.Start(); } // WM_DEVICECHANGE, once things settle
         base.WndProc(ref m);
     }
@@ -106,24 +147,27 @@ class TrayApp : Form
 
     NotifyIcon AnyIcon() { return icons.Values.FirstOrDefault(i => i.Visible) ?? spare; }
 
-    void Alert(Device d)
+    void Alert(Device d, Notice what)
     {
         NotifyIcon from; if (!icons.TryGetValue(d.Key, out from) || !from.Visible) from = AnyIcon();
-        if (from.Visible) from.ShowBalloonTip(5000, d.Name + " is low", d.Last.Text + " left. Time to charge it.", ToolTipIcon.Warning);
+        if (!from.Visible) return;
+        var h = History.Hours(d.Key, d.Last); string left = d.Last.Text + " left" + (h == null ? "" : ", about " + History.Span(h.Value) + " of use") + ".";
+        if (what == Notice.Full) from.ShowBalloonTip(5000, d.Name + " is fully charged", "You can unplug it.", ToolTipIcon.Info);
+        else from.ShowBalloonTip(5000, d.Name + (what == Notice.VeryLow ? " is nearly empty" : what == Notice.Hour ? " has about an hour left" : " is low"), left + (what == Notice.VeryLow ? " Charge it now." : ""), ToolTipIcon.Warning);
     }
 
     void Redraw()
     {
         bool light = Settings.WindowsUsesLight("SystemUsesLightTheme"), keepGrey = Settings.Get("WhenOff") == 1;
         int size = SystemInformation.SmallIconSize.Width;
-        var current = engine.Devices.ToList();
+        var current = engine.Devices.ToList(); bool iconsToo = Settings.Get("TaskbarShow") != 1;
         foreach (var key in icons.Keys.Where(k => !current.Any(d => d.Key == k)).ToList())
         {
             icons[key].Visible = false; icons[key].Dispose(); icons.Remove(key); drawn.Remove(key);
         }
         foreach (var d in current)
         {
-            bool visible = d.Show && (d.On || keepGrey && d.Plugged);
+            bool visible = iconsToo && d.Show && (d.On || keepGrey && d.Plugged);
             NotifyIcon ni;
             if (!icons.TryGetValue(d.Key, out ni))
             {
@@ -133,16 +177,23 @@ class TrayApp : Form
             if (visible)
             {
                 PaintIcon(ni, d.Key, d.Kind, d.Last, d.On, size, light);
-                string tip = Tip(d.Name, d.On ? d.Status + (d.Last.Via == "" ? "" : " (" + d.Last.Via + ")") : d.Status);
+                string left = History.Left(d), tip = Tip(d.Name, d.On ? d.Status + (left != "" ? ", " + left : d.Last.Via == "" ? "" : " (" + d.Last.Via + ")") : d.Status);
                 if (ni.Text != tip) ni.Text = tip;
             }
             if (ni.Visible != visible) ni.Visible = visible;
             if (visible) DeviceStore.Pin(d);
         }
         bool none = engine.Ready && !icons.Values.Any(i => i.Visible);
-        if (none) { PaintIcon(spare, "", Kind.Other, null, false, size, light); spare.Text = "Battery Tray: nothing switched on. Click to open."; }
+        if (none)
+        {
+            // With the strip in use this icon stays for the menu and for alerts. It shows whichever device is lowest.
+            var lowest = iconsToo ? null : current.Where(d => d.On && d.Show).OrderBy(d => d.Last.Percent).FirstOrDefault();
+            PaintIcon(spare, "", lowest == null ? Kind.Other : lowest.Kind, lowest == null ? null : lowest.Last, lowest != null, size, light);
+            spare.Text = lowest == null ? "Battery Tray: nothing switched on. Click to open." : Tip("Lowest is " + lowest.Name, lowest.Status);
+        }
         if (spare.Visible != none) spare.Visible = none;
 
+        try { ShowExtras(); } catch (Exception e) { Report.Error(e); }
         if (window != null) window.Refresh();
         if (widget != null && (!Settings.On("Widget") || !widget.StillFits)) widget.Close();
         if (Settings.On("Widget")) { if (widget == null) { widget = new Widget(engine, OpenWindow); widget.Closed += (s, e) => { if (s == widget) widget = null; }; widget.Show(); } widget.Refresh(); }
@@ -175,6 +226,9 @@ class TrayApp : Form
         engine.Dispose();
         foreach (var i in icons.Values) { i.Visible = false; i.Dispose(); }
         spare.Visible = false; spare.Dispose();
+        if (keyOn) UnregisterHotKey(Handle, 1);
+        if (strip != null) strip.Close();
+        if (overlay != null) overlay.Close();
         if (widget != null) widget.Close();
         if (window != null) window.Close();
         Application.Exit();
