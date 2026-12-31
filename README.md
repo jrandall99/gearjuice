@@ -10,6 +10,14 @@
 - Icons appear and disappear as devices are switched on and off.
 - Free, open source and one small file.
 
+## What the colours mean
+
+![White: on battery and all fine. Green: charging or full. Amber: 30% or below. Red: 15% or below.](docs/colours.png)
+
+The number is the battery percentage. Icons stay white until there is something to tell you, so all white means nothing needs charging. On a light taskbar, white becomes dark grey.
+
+You can change every colour, and the levels for amber and red, on the Appearance page.
+
 ## Install
 
 1. [Download BatteryTray.exe](https://github.com/jrandall99/battery-tray/releases/latest/download/BatteryTray.exe).
