@@ -23,7 +23,7 @@ class Widget : Window
     public Widget(Engine engine, Action open)
     {
         this.engine = engine;
-        Title = "Battery Tray widget"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
+        Title = "GearJuice widget"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
         ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight;
         FontFamily = Look.Font; UseLayoutRounding = true; Topmost = layer == 1;
         Resources = Look.Styles(); Look.Paint(Resources); SetResourceReference(ForegroundProperty, "Text");
@@ -47,7 +47,7 @@ class Widget : Window
             if (x != Left || y != Top) { Settings.Save("WidgetX", (int)Left); Settings.Save("WidgetY", (int)Top); }
         };
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("Open Battery Tray", null, (s, e) => open());
+        menu.Items.Add("Open GearJuice", null, (s, e) => open());
         var locked = new System.Windows.Forms.ToolStripMenuItem("Lock in place"); locked.Click += (s, e) => Settings.Set("WidgetLocked", Settings.On("WidgetLocked") ? 0 : 1);
         menu.Items.Add(locked); menu.Opening += (s, e) => locked.Checked = Settings.On("WidgetLocked");
         menu.Items.Add("Hide widget", null, (s, e) => Settings.Set("Widget", 0));

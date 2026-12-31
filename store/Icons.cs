@@ -12,6 +12,7 @@ static class Icons
 
     [STAThread] static void Main(string[] a)
     {
+        if (a[0].EndsWith(".ico")) { Ico(a[0]); return; } // Icons.exe app.ico remakes the exe's icon
         folder = a[0]; Directory.CreateDirectory(folder);
         foreach (int s in new[] { 100, 125, 150, 200, 400 })
         {
@@ -28,7 +29,7 @@ static class Icons
 
     static FrameworkElement Logo(double size)
     {
-        var l = Look.Logo(size, Brushes.White, new SolidColorBrush(Color.FromRgb(0x5B, 0x86, 0xF5)));
+        var l = Brand.OnOrange(size);
         l.HorizontalAlignment = HorizontalAlignment.Center; l.VerticalAlignment = VerticalAlignment.Center; return l;
     }
 
@@ -38,12 +39,23 @@ static class Icons
         var g = new Grid { Width = Size(w, scale), Height = Size(h, scale) }; g.Children.Add(Logo(g.Height * part)); Save(name, g);
     }
 
-    // The logo on its dark rounded square, as used for the exe.
+    // The logo on its orange rounded square, as used for the exe.
     static void Badge(string name, int n)
     {
-        var g = new Grid { Width = n, Height = n };
-        g.Children.Add(new Border { CornerRadius = new CornerRadius(n * 0.22), Background = new SolidColorBrush(Color.FromRgb(0x17, 0x18, 0x1C)) });
-        g.Children.Add(Logo(n * 0.68)); Save(name, g);
+        Save(name, Brand.Tile(n, 0.22));
+    }
+
+    // The exe's icon file: a list of sizes, then a PNG for each.
+    static void Ico(string file)
+    {
+        var sizes = new[] { 16, 20, 24, 32, 40, 48, 64, 128, 256 }; int at = 6 + 16 * sizes.Length;
+        var pictures = Array.ConvertAll(sizes, n => { using (var m = new MemoryStream()) { var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(Look.Picture(Brand.Tile(n, 0.22), 1))); p.Save(m); return m.ToArray(); } });
+        using (var w = new BinaryWriter(File.Create(file)))
+        {
+            w.Write((short)0); w.Write((short)1); w.Write((short)sizes.Length);
+            for (int i = 0; i < sizes.Length; i++) { w.Write((byte)sizes[i]); w.Write((byte)sizes[i]); w.Write((short)0); w.Write((short)1); w.Write((short)32); w.Write(pictures[i].Length); w.Write(at); at += pictures[i].Length; } // 256 is written as 0
+            foreach (var p in pictures) w.Write(p);
+        }
     }
 
     static void Save(string name, FrameworkElement e)

@@ -1,4 +1,4 @@
-// The shared look of the window and the widget: colours, device shapes and the logo.
+// The shared look of the window and the widget: colours and device shapes.
 using System;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -15,7 +15,7 @@ static class Look
 
     public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI"), Display = new FontFamily("Segoe UI Variable Display, Segoe UI");
 
-    public static readonly string[] Accents = { "#3A6BF0", "#7A5AF0", "#C93F86", "#D9513F", "#0E857C", "#5B6472" };
+    public static readonly string[] Accents = { "#FF7A00", "#3A6BF0", "#7A5AF0", "#C93F86", "#0E857C", "#5B6472" };
 
     // Nothing here moves, so the graphics card is not needed. Leaving it out saves well over 100 MB of memory.
     static Look()
@@ -39,14 +39,14 @@ static class Look
     public static void Paint(ResourceDictionary d)
     {
         bool dark = Settings.DarkWindow;
-        Put(d, "Bg", Hex(dark ? "#17181C" : "#F7F7F5"));
-        Put(d, "Side", Hex(dark ? "#111215" : "#EDEDEA"));
-        Put(d, "Card", Hex(dark ? "#1F2126" : "#FFFFFF"));
-        Put(d, "Raised", Hex(dark ? "#282B32" : "#FFFFFF"));
-        Put(d, "Line", Hex(dark ? "#30333B" : "#DEDED9"));
-        Put(d, "Off", Hex(dark ? "#474B56" : "#A9ACB3"));
-        Put(d, "Text", Hex(dark ? "#F3F4F6" : "#17181C"));
-        Put(d, "Muted", Hex(dark ? "#A2A7B3" : "#5E636E"));
+        Put(d, "Bg", Hex(dark ? "#1B1612" : "#FFFAF1"));
+        Put(d, "Side", Hex(dark ? "#14100D" : "#FBF0DE"));
+        Put(d, "Card", Hex(dark ? "#251E18" : "#FFFFFF"));
+        Put(d, "Raised", Hex(dark ? "#31281F" : "#FFFFFF"));
+        Put(d, "Line", Hex(dark ? "#3B3127" : "#EBDFCB"));
+        Put(d, "Off", Hex(dark ? "#5A4D40" : "#B5A794"));
+        Put(d, "Text", Hex(dark ? "#FBF3E7" : "#241608"));
+        Put(d, "Muted", Hex(dark ? "#B8A998" : "#6E5E4D"));
         var a = Settings.Colour("Accent");
         Put(d, "Accent", Wpf(a)); Put(d, "AccentInk", Wpf(Art.On(a)));
     }
@@ -55,7 +55,7 @@ static class Look
 
     public static void TitleBar(IntPtr h)
     {
-        bool dark = Settings.DarkWindow; int on = dark ? 1 : 0, caption = dark ? 0x151211 : 0xEAEDED; // blue, green, red
+        bool dark = Settings.DarkWindow; int on = dark ? 1 : 0, caption = dark ? 0x0D1014 : 0xDEF0FB; // blue, green, red
         DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref caption, 4);
     }
 
@@ -133,15 +133,6 @@ static class Look
         var g = Shape(k);
         // Drawn on the full 32 unit square so every shape lines up.
         return new Path { Data = g, Fill = fill, Width = 32, Height = 32, Stretch = Stretch.None, LayoutTransform = new ScaleTransform(size / 32, size / 32), VerticalAlignment = VerticalAlignment.Center };
-    }
-
-    // The logo: a battery sitting in a tray.
-    public static FrameworkElement Logo(double size, Brush tray, Brush battery)
-    {
-        var c = new System.Windows.Controls.Canvas { Width = 32, Height = 32, LayoutTransform = new ScaleTransform(size / 32, size / 32) };
-        c.Children.Add(new Path { Data = Join(Box(9, 3.5, 14, 19.5, 3), Box(13, 0.8, 6, 5, 1.4)), Fill = battery });
-        c.Children.Add(new Path { Data = Cut(Box(2, 13, 28, 18, 6), Box(6, 8, 20, 19, 3)), Fill = tray });
-        return c;
     }
 
     public static RenderTargetBitmap Picture(FrameworkElement e, double scale)

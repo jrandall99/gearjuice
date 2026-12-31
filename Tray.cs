@@ -1,6 +1,6 @@
-// Battery Tray: finds wireless devices and shows each battery as a Windows tray icon.
+// GearJuice: finds wireless devices and shows each battery as a Windows tray icon.
 // Asks the hardware directly, so the makers' own apps do not need to be running.
-// Build with build.ps1. Test without the tray: BatteryTray.exe --once out.txt | --report out.txt
+// Build with build.ps1. Test without the tray: GearJuice.exe --once out.txt | --report out.txt
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -13,8 +13,8 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Battery Tray")]
-[assembly: AssemblyProduct("Battery Tray")]
+[assembly: AssemblyTitle("GearJuice")]
+[assembly: AssemblyProduct("GearJuice")]
 [assembly: AssemblyVersion("4.0.0.0")]
 
 class TrayApp : Form
@@ -38,7 +38,7 @@ class TrayApp : Form
         ShowInTaskbar = false; FormBorderStyle = FormBorderStyle.FixedToolWindow;
         CreateHandle(); // hidden window, only here to hear about devices being plugged in
 
-        menu.Items.Add("Open Battery Tray", null, (s, e) => OpenWindow());
+        menu.Items.Add("Open GearJuice", null, (s, e) => OpenWindow());
         menu.Items.Add("Refresh now", null, (s, e) => engine.DevicesPlugged());
         widgetItem.Click += (s, e) => Settings.Set("Widget", Settings.On("Widget") ? 0 : 1);
         menu.Opening += (s, e) => widgetItem.Checked = Settings.On("Widget");
@@ -142,7 +142,7 @@ class TrayApp : Form
         if (Settings.On("SeenCloseTip")) return;
         var from = AnyIcon(); if (!from.Visible) return;
         Settings.Save("SeenCloseTip", 1);
-        from.ShowBalloonTip(8000, "Battery Tray is still running", "Look next to the clock, or behind the small arrow there. To stop it, right click an icon and choose Exit.", ToolTipIcon.Info);
+        from.ShowBalloonTip(8000, "GearJuice is still running", "Look next to the clock, or behind the small arrow there. To stop it, right click an icon and choose Exit.", ToolTipIcon.Info);
     }
 
     NotifyIcon AnyIcon() { return icons.Values.FirstOrDefault(i => i.Visible) ?? spare; }
@@ -189,7 +189,7 @@ class TrayApp : Form
             // With the strip in use this icon stays for the menu and for alerts. It shows whichever device is lowest.
             var lowest = iconsToo ? null : current.Where(d => d.On && d.Show).OrderBy(d => d.Last.Percent).FirstOrDefault();
             PaintIcon(spare, "", lowest == null ? Kind.Other : lowest.Kind, lowest == null ? null : lowest.Last, lowest != null, size, light);
-            spare.Text = lowest == null ? "Battery Tray: nothing switched on. Click to open." : Tip("Lowest is " + lowest.Name, lowest.Status);
+            spare.Text = lowest == null ? "GearJuice: nothing switched on. Click to open." : Tip("Lowest is " + lowest.Name, lowest.Status);
         }
         if (spare.Visible != none) spare.Visible = none;
 
@@ -243,7 +243,7 @@ static class Report
     public static string Text()
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Battery Tray device report, version " + Version + (Store.Installed ? " (Store)" : "") + ", Windows build " + Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild", "?"));
+        sb.AppendLine("GearJuice device report, version " + Version + (Store.Installed ? " (Store)" : "") + ", Windows build " + Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild", "?"));
         foreach (var g in Detect.LastHid.GroupBy(d => d.Vid.ToString("X4") + ":" + d.Pid.ToString("X4")).OrderBy(x => x.Key))
         {
             sb.AppendLine().AppendLine(g.Key + "  " + (g.Select(d => d.Product).FirstOrDefault(p => p != "") ?? "(no name)"));
@@ -269,6 +269,15 @@ static class Program
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
 
+    // Someone moving from Battery Tray usually still has it running. True if it was, and has now been closed.
+    static bool ReplaceOld()
+    {
+        var old = System.Diagnostics.Process.GetProcessesByName("BatteryTray"); if (old.Length == 0) return false;
+        if (MessageBox.Show("GearJuice is the new name for Battery Tray, which is still running.\n\nClose Battery Tray and carry on with GearJuice? Your settings and history come with you.", "GearJuice", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+        foreach (var p in old) try { p.Kill(); if (!p.WaitForExit(5000)) return false; } catch (Exception e) { Report.Error(e); return false; }
+        return true;
+    }
+
     [STAThread]
     static void Main(string[] a)
     {
@@ -282,14 +291,16 @@ static class Program
         }
         bool byWindows = a.Contains("--startup");
         if (Store.Installed) try { Store.RestartAfterUpdate(); byWindows |= Store.StartedByWindows(); } catch (Exception e) { Report.Error(e); }
-        bool first;
+        bool first; // these names are from when the app was called Battery Tray, so that the old and new one never run together
         using (new Mutex(true, "BatteryTray-single-instance", out first))
         using (var open = new EventWaitHandle(false, EventResetMode.AutoReset, "BatteryTray-open"))
         {
+            if (!first && !byWindows && ReplaceOld()) first = true;
             if (!first && byWindows) return; // both the Store and the downloaded version are installed and start with Windows: one is enough
             if (!first) { AllowSetForegroundWindow(-1); open.Set(); return; } // started again: show the window of the one already running
             Application.EnableVisualStyles();
             Application.ThreadException += (s, e) => Report.Error(e.Exception);
+            try { Settings.Adopt(Store.Installed); History.Adopt(); } catch (Exception e) { Report.Error(e); }
             bool firstRun = Settings.FirstRun();
             try { Settings.RepairStartup(); } catch (Exception e) { Report.Error(e); }
             var app = new TrayApp(firstRun);

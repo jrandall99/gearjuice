@@ -12,7 +12,7 @@ static class Store
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetCurrentPackageFullName(ref int length, StringBuilder name);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int RegisterApplicationRestart(string arguments, int flags);
 
-    const string Task = "BatteryTray"; // the same as in the package manifest
+    const string Task = "GearJuice"; // the same as in the package manifest
 
     public static readonly bool Installed = HasPackage();
 

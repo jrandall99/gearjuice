@@ -18,14 +18,14 @@
     <Resource Language="en-GB" />
   </Resources>
   <Applications>
-    <Application Id="BatteryTray" Executable="BatteryTray.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="GearJuice" Executable="GearJuice.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="{DisplayName}" Description="See the battery of your wireless mouse, keyboard, headset and controller next to the clock."
-                          BackgroundColor="#17181C" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+                          BackgroundColor="#FF7A00" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
       <Extensions>
-        <desktop:Extension Category="windows.startupTask" Executable="BatteryTray.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="BatteryTray" Enabled="true" DisplayName="{DisplayName}" />
+        <desktop:Extension Category="windows.startupTask" Executable="GearJuice.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="GearJuice" Enabled="true" DisplayName="{DisplayName}" />
         </desktop:Extension>
       </Extensions>
     </Application>

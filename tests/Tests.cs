@@ -29,7 +29,7 @@ static class Tests {
   public int Until(Func<bool> done) { for (int i = 0; i < 900; i += 2) { if (done()) return i; Run(2); } return -1; } }
  static void Within(string n, int took, int min, int max) { Eq(n + " (" + took + ", allowed " + min + " to " + max + ")", took >= min && took <= max, true); }
  static void EngineTests() {
-  Settings.AppKey = @"Software\BatteryTrayTest"; Settings.RunKey = @"Software\BatteryTrayTest\Run"; Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Settings.AppKey, false);
+  Settings.AppKey = @"Software\GearJuiceTest"; Settings.RunKey = @"Software\GearJuiceTest\Run"; Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Settings.AppKey, false);
   try {
    var w = new World(); w.Run(2); Eq("device appears", w.D != null && w.D.On, true); int slot = w.D.Slot;
    w.State = "off"; Within("clear off is noticed", w.Until(() => !w.D.On), 2, 36);
@@ -57,9 +57,16 @@ static class Tests {
    w.E.Rename(w.D, ""); Eq("empty name restores the original", w.D.Name, "Test mouse");
    w.State = "off"; w.Run(60); w.E.Forget(w.D); w.Run(120); Eq("forgotten while off stays forgotten", w.D, null); again = new World { State = "off" }; again.Run(60); Eq("also after a restart", again.D, null);
    w.State = "on"; w.Run(32); Eq("comes back once switched on, with a new number", w.D != null && w.D.Slot != slot, true); w.State = "off"; w.Run(60); Eq("and is then listed when off", w.D != null, true);
-   Settings.Save("LowAt", 900); Settings.Save("Accent", "rubbish"); Eq("silly saved number is limited", Settings.Get("LowAt"), 60); Eq("silly saved colour is ignored", Settings.Text("Accent"), "#3A6BF0");
+   Settings.Save("LowAt", 900); Settings.Save("Accent", "rubbish"); Eq("silly saved number is limited", Settings.Get("LowAt"), 60); Eq("silly saved colour is ignored", Settings.Text("Accent"), "#FF7A00");
    Settings.RepairStartup(); Eq("startup stays off if it was off", Settings.Startup, false);
-   using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Settings.RunKey)) { k.SetValue("BatteryTray", "\"C:\\Old\\BatteryTray.exe\""); Settings.RepairStartup(); Eq("startup follows the app when it is moved", k.GetValue("BatteryTray"), "\"" + System.Windows.Forms.Application.ExecutablePath + "\" --startup"); }
+   using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Settings.RunKey)) { k.SetValue("GearJuice", "\"C:\\Old\\GearJuice.exe\""); Settings.RepairStartup(); Eq("startup follows the app when it is moved", k.GetValue("GearJuice"), "\"" + System.Windows.Forms.Application.ExecutablePath + "\" --startup"); }
+   var user = Microsoft.Win32.Registry.CurrentUser; string mine = Settings.AppKey; Settings.OldKey = mine + "Old"; string kept = Settings.RunKey; Settings.RunKey = mine + "Run";
+   try { Settings.AppKey = mine + "New"; user.DeleteSubKeyTree(Settings.AppKey, false); Settings.Adopt(false); Eq("nothing to take over", user.OpenSubKey(Settings.AppKey), null);
+    using (var k = user.CreateSubKey(Settings.OldKey + "\\Devices\\x")) k.SetValue("Alias", "My mouse"); using (var k = user.CreateSubKey(Settings.OldKey)) { k.SetValue("LowAt", 44); k.SetValue("Startup", 1); } using (var k = user.CreateSubKey(Settings.RunKey)) k.SetValue("BatteryTray", "old");
+    Settings.Adopt(false); using (var k = user.OpenSubKey(Settings.AppKey)) Eq("settings come over from Battery Tray", k.GetValue("LowAt") + ", " + k.OpenSubKey("Devices\\x").GetValue("Alias"), "44, My mouse"); using (var k = user.OpenSubKey(Settings.RunKey)) Eq("only the new name starts with Windows", string.Join(",", k.GetValueNames()), "GearJuice");
+    using (var k = user.CreateSubKey(Settings.OldKey)) k.SetValue("LowAt", 12); Settings.Adopt(false); using (var k = user.OpenSubKey(Settings.AppKey)) Eq("and only once", k.GetValue("LowAt"), 44); using (var k = user.OpenSubKey(Settings.OldKey)) Eq("the old settings are left alone", k.GetValue("LowAt"), 12);
+    user.DeleteSubKeyTree(Settings.AppKey); Settings.Adopt(true); using (var k = user.OpenSubKey(Settings.AppKey)) Eq("the Store version still counts as a first run", k.GetValue("Startup") + "|" + k.GetValue("LowAt"), "|12"); }
+   finally { foreach (var n in new[] { "New", "Old", "Run" }) user.DeleteSubKeyTree(mine + n, false); Settings.AppKey = mine; Settings.RunKey = kept; }
   } finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Settings.AppKey, false); } }
  // A pretend Razer device that checks the request like a real one: right number, right checksum, busy at first.
  static string RazerRead(byte wants, int busy, byte level, byte failure) {
@@ -75,7 +82,7 @@ static class Tests {
   for (double h = 0; h <= hours + 1e-9; h += 1 / 60.0) { double p = from + perHour * h; History.Add(key, t.AddHours(h), Math.Max(0, Math.Min(100, (int)(Math.Ceiling(p / step - 1e-6) * step))), state); } t = t.AddHours(hours); }
  static void Near(string n, double? got, double want, double within) { Eq(n + " (" + (got == null ? "nothing" : got.Value.ToString("0.0")) + ", want " + want + ")", got != null && Math.Abs(got.Value - want) <= within, true); }
  static void HistoryTests() {
-  string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "BatteryTrayHistoryTest"); History.Folder = dir; History.Clear();
+  string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "GearJuiceHistoryTest"); History.Folder = dir; History.Clear();
   var start = DateTime.UtcNow.AddDays(-12); var t = start;
   Eq("nothing known at first", History.Hours("a", At(80)), null);
   Use("a", ref t, 0.5, 100, -5, 1, Power.Battery); Eq("too little use to say", History.Hours("a", At(98)), null);
@@ -89,6 +96,9 @@ static class Tests {
   var runs = History.Runs(History.Of("a")); Eq("one charge found", runs.FindAll(r => r.Charging).Count, 1); Eq("it ran from 20 to 80", runs.Find(r => r.Charging).First + "-" + runs.Find(r => r.Charging).Last, "20-80");
   int n = History.Of("a").Count; typeof(History).GetField("all", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, null); Eq("survives a restart", History.Of("a").Count, n);
   string file = System.IO.Path.Combine(dir, "history.txt"); System.IO.File.AppendAllText(file, "rubbish\n1\t2\n99999999999999999999\ta\t5\t0\n5\ta\t500\t9\n"); typeof(History).GetField("all", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, null); Eq("damaged lines are skipped", History.Of("a").Count, n);
+  var gone = DateTime.UtcNow.AddDays(-31); long secs = (long)(gone - new DateTime(1970, 1, 1)).TotalSeconds; System.IO.File.AppendAllText(file, secs + "\ta\t77\t0\n"); typeof(History).GetField("all", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, null); History.Of("a"); Eq("anything over 30 days leaves the file at start", System.IO.File.ReadAllText(file).Contains(secs + "\ta"), false);
+  int before = System.IO.File.ReadAllLines(file).Length; History.Add("b", DateTime.UtcNow.AddDays(29), 50, Power.Battery); Eq("and once a day after that", System.IO.File.ReadAllLines(file).Length < before / 2, true);
+  string was = History.OldFolder; History.OldFolder = dir; History.Folder = dir + "3"; History.Adopt(); Eq("history comes over from Battery Tray", System.IO.File.Exists(System.IO.Path.Combine(dir + "3", "history.txt")), true); System.IO.Directory.Delete(dir + "3", true); History.OldFolder = was; History.Folder = dir;
   History.Forget("a"); Eq("forgetting removes it from the file", System.IO.File.ReadAllText(file).Contains("\ta\t"), false); Eq("and leaves the others", History.Of("b").Count > 0, true);
   Eq("rough levels get no estimate", History.Hours("b", new Reading { Percent = 50, Label = "Medium" }), null); Eq("wording", History.Span(0.3) + ", " + History.Span(1.2) + ", " + History.Span(47) + ", " + History.Span(400), "20 min, 1 hour, 45 hours, 200+ hours");
   System.IO.Directory.Delete(dir, true); History.Folder = dir + "2"; History.Clear(); }
