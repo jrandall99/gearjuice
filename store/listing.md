@@ -153,28 +153,35 @@ Free and open source
 
 At least one is required, four or more are recommended and 10 is the most. PNG, 1366 x 768 or larger, up to 50 MB. A caption can have 200 characters.
 
-The four in `screenshots` show the app before version 4.0, and three of them show the old name and logo. Suggested new set, with captions:
+The five in `screenshots` are ready to upload, all 1920 x 1080. Upload them in this order:
 
 | Picture | Caption |
 |---|---|
-| Devices page | Every device in one place, with its battery and time left |
-| History page, 7 days | See how each battery has lasted, with charging shown |
-| Taskbar strip, all four styles | Four styles for the taskbar. It finds an empty space by itself |
-| Pop-up card | Rest the mouse on a device to see how long it will last |
-| Game overlay | Batteries over a full-screen game, always or only when low |
-| Desktop widget | A desktop widget in five layouts |
-| What the colours mean | White is fine, green is charging, amber is low, red is very low |
+| `1-dont-run-dry.png` | Juice stats for your wireless gear, right on the taskbar |
+| `2-time-left.png` | Rest the mouse on a device to see its level, time left and last day |
+| `3-taskbar-styles.png` | Four taskbar styles that find an empty space by themselves |
+| `4-in-games.png` | Batteries over a full-screen game, always or only when one is low |
+| `5-history.png` | History for each device over a day, a week or a month, with charging shown |
 
-Microsoft asks for no added marketing messages on pictures, and for anything important to be in the top two thirds. The present ones have a headline on them and place some content lower down, so move the words into the captions when retaking them.
+Microsoft advises against added logos and marketing messages on pictures, and suggests keeping anything important in the top two thirds. This is given as advice for the best display, not as a condition, but these pictures do have a logo and a headline. If the Store ever objects, plain pictures of the app are the replacement.
 
-A 300 x 300 PNG tile icon is strongly recommended. Use the new logo, a wireless mouse drawn as a glass of juice with a straw, in orange #FF7A00, dark brown #241608 and cream #FFF6E6.
+### Store logos
+
+Optional, PNG, up to 50 MB each. The two in `logos` fit these fields:
+
+| Picture | Field |
+|---|---|
+| `store-300.png` | 1:1 App tile icon (300 x 300). Strongly recommended, and used in place of the icon in the package |
+| `store-1080.png` | 1:1 box art (1080 x 1080). Microsoft says this is for games, so it can be left out |
+
+Leave 2:3 poster art empty. It is for games too.
 
 ### Short description
 
 Limit 1,000 characters, but keep it under 270, as some views cut it off there. It appears above the description, so the wording differs.
 
 ```text
-Battery levels for your wireless mouse, keyboard, headset and controller: by the clock, on the taskbar, on the desktop or over a game. With time left, history and alerts, so you don't run dry. No account and no adverts.
+Juice stats for your wireless gear: battery levels for your mouse, keyboard, headset and controller, by the clock, on the taskbar, on the desktop or over a game. With time left, history and alerts, so you don't run dry. No account and no adverts.
 ```
 
 ### Additional system requirements
