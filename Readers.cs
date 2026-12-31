@@ -131,10 +131,13 @@ static partial class Models
         public int Size;    // exact length of its requests, where a neighbouring channel would otherwise look the same. 0 is any
         public bool Named;  // go by our name, as the USB one only describes the dongle
         public bool Shared; // the dongle takes several kinds of device and does not say which, so it is only listed once something answers
+        public Func<HidLink, Model> Who;  // asks such a dongle which device just answered. Null when it does not say this time
+        public Predicate<int[]> Paired;   // for a receiver that lists what is paired to it: whether to ask for this one. The list is null if it has none to give
     }
 
     static readonly List<Model> list = Build();
     static Func<HidInfo, HidLink> open = HidLink.Open; // replaceable for tests
+    static Dictionary<string, Model> behind = new Dictionary<string, Model>(); // who last answered in each place of a shared dongle, so that it can also be reported as off
 
     static List<Model> Build()
     {
@@ -189,14 +192,16 @@ static partial class Models
 
     public static IEnumerable<Found> Read(List<HidInfo> hid, HashSet<int> claimed, ICollection<string> only)
     {
+        var lists = new Dictionary<string, int[]>();
         foreach (var m in list)
         {
-            if (only != null && !only.Contains(m.Key)) continue;
+            // A device behind a shared dongle goes by its own key once it is known, so its brand is enough to look there. The keys of the places themselves have a second dash.
+            if (only != null && !only.Contains(m.Key) && (m.Who == null || !only.Any(k => k.StartsWith(m.Vid.ToString("x4") + "-") && k.LastIndexOf('-') == 4))) continue;
             Found f = null;
             foreach (int pid in new[] { m.Cable, m.Dongle })
             {
                 if (pid == 0) continue;
-                var parts = hid.Where(d => d.Is(m.Vid, pid)).ToList();
+                var parts = hid.Where(d => d.Is(m.Vid, pid) && (m.Paired == null || d.Mi == m.Mi && d.Page == m.Page && m.Paired(AsusPairs(d, hid, lists)))).ToList();
                 if (parts.Count == 0) continue;
                 if (!m.Shared) claimed.Add(m.Vid << 16 | pid);
                 if (f == null)
@@ -207,12 +212,14 @@ static partial class Models
                 if (f.R != null) continue;
                 foreach (var d in parts.Where(d => d.Out > 1 && (m.Mi < 0 || d.Mi == m.Mi) && (m.Page == 0 ? d.Page >= 0xFF00 : d.Page == m.Page) && (m.Size == 0 || d.Out == m.Size)))
                 {
-                    try { using (var link = open(d)) if (link != null) { var r = m.Read(link, pid == m.Cable ? "cable" : "wireless"); if (r == Reading.Off) f.Off = true; else f.R = r; } }
+                    try { using (var link = open(d)) if (link != null) { var r = m.Read(link, pid == m.Cable ? "cable" : "wireless"); if (r == Reading.Off) f.Off = true; else f.R = r; if (f.R != null && m.Who != null) { var who = m.Who(link); if (who != null) behind[m.Key] = who; } } }
                     catch (Exception) { } // unplugged mid-read, asleep, access denied: all mean "no reading"
                     if (f.R != null) break;
                 }
             }
             if (f == null || m.Shared && f.R == null && only == null) continue;
+            Model known;
+            if (m.Who != null && behind.TryGetValue(m.Key, out known)) { f.Key = known.Key; f.Name = known.Name; f.Kind = known.Kind; }
             if (f.R != null) f.Off = false;
             claimed.Add(f.Usb);
             yield return f;

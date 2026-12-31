@@ -3,6 +3,7 @@
 // and with something unrelated that must be left alone.
 using System; using System.Collections.Generic; using System.Linq; using System.Reflection;
 static partial class Tests {
+ static string who; static bool remember; // who answered in the last lookup, and whether the next one still knows what earlier ones learnt
  static readonly List<string> touched = new List<string>(), sent = new List<string>();
  static byte[] H(string hex, int length = 0) { var b = hex.Split(' ').Select(x => Convert.ToByte(x, 16)).ToArray(); if (length > 0) Array.Resize(ref b, length); return b; }
  static string Hex(byte[] b) { return BitConverter.ToString(b).Replace('-', ' ').ToLowerInvariant(); }
@@ -13,22 +14,23 @@ static partial class Tests {
  static string Dev(HidInfo d, string only, params string[] talk) { return Dev(new[] { d }, only, talk); }
  static string Dev(HidInfo[] all, string only, params string[] talk) {
   touched.Clear(); sent.Clear(); var turn = new Dictionary<string, int>();
+  if (!remember) foreach (string memory in new[] { "behind", "pairs" }) ((System.Collections.IDictionary)typeof(Models).GetField(memory, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null)).Clear();
   Swap(typeof(Models), "open", (Func<HidInfo, HidLink>)(d => { touched.Add(d.Path); return new Fake { On = c => { sent.Add(Hex(c)); string said = Hex(c);
    var mine = Enumerable.Range(0, talk.Length / 2).Where(i => said == talk[i * 2] || talk[i * 2].EndsWith("..") && said.StartsWith(talk[i * 2].TrimEnd('.', ' '))).Select(i => talk[i * 2 + 1]).ToList(); if (mine.Count == 0) return null;
    int n; turn.TryGetValue(said, out n); turn[said] = n + 1; var a = mine[Math.Min(n, mine.Count - 1)]; return a.StartsWith("short ") ? H(a.Substring(6)) : H(a, d.In); } }; }));
-  return Say(Models.Read(all.ToList(), new HashSet<int>(), only == null ? null : new[] { only })); }
+  var found = Models.Read(all.ToList(), new HashSet<int>(), only == null ? null : new[] { only }).ToList(); who = string.Join(", ", found.Select(f => f.Key + " " + f.Name + " " + f.Kind)); return Say(found); }
  static void Alone(string name, params HidInfo[] d) { string got = Dev(d, null); Eq(name + " is left alone", got.Replace("none", "not listed") + ", opened " + touched.Count, "not listed, opened 0"); }
 
  static void DeviceTests() {
   var keep = new[] { Tuple.Create(typeof(Models), "open"), Tuple.Create(typeof(PageMice), "send"), Tuple.Create(typeof(AttackShark), "open"), Tuple.Create(typeof(Nintendo), "open") }.Select(t => Tuple.Create(t.Item1, t.Item2, t.Item1.GetField(t.Item2, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null))).ToList();
-  try { TableTests(); CorsairTests(); AsusTests(); CompxTests(); HyperXTests(); SteelTests(); RazerHeadsetTests(); PageTests(); SharkTests(); SwitchTests(); }
+  try { TableTests(); CorsairTests(); CorsairNameTests(); AsusTests(); AsusPairTests(); CompxTests(); HyperXTests(); SteelTests(); RazerHeadsetTests(); PageTests(); SharkTests(); SwitchTests(); }
   finally { foreach (var k in keep) Swap(k.Item1, k.Item2, k.Item3); } }
 
  // Mistakes in the tables themselves: a key used twice, or a USB ID claimed by two entries.
  static void TableTests() {
   var keys = new List<string>(); var ids = new List<string>();
   Func<object, string, object> field = (o, n) => o.GetType().GetField(n).GetValue(o);
-  foreach (object m in (System.Collections.IEnumerable)typeof(Models).GetField("list", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null)) { keys.Add((string)field(m, "Key"));
+  foreach (object m in (System.Collections.IEnumerable)typeof(Models).GetField("list", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null)) { if (field(m, "Paired") == null || (int)field(m, "Dongle") != 0x1ACE || (string)field(m, "Key") == "0b05-1ace") keys.Add((string)field(m, "Key")); // the rest are the same devices again, behind a receiver
    foreach (string n in new[] { "Cable", "Dongle" }) if ((int)field(m, n) != 0 && !(bool)field(m, "Shared")) ids.Add(((int)field(m, "Vid")).ToString("x4") + ":" + ((int)field(m, n)).ToString("x4")); }
   foreach (object m in (System.Collections.IEnumerable)typeof(PageMice).GetField("list", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null)) { keys.Add((string)field(m, "Key"));
    foreach (int p in ((int[])field(m, "Dongles")).Concat(new[] { (int)field(m, "Cable") }).Where(p => p != 0)) ids.Add(((int)field(m, "Vid")).ToString("x4") + ":" + p.ToString("x4")); }
@@ -55,6 +57,49 @@ static partial class Tests {
   Eq("corsair headset charging on its cable", Dev(Hid1(0x1B1C, 0x0A62, 3, 0xFF42, 64), null, "02 08 02 0f", "01 00 02 00 84 03", "02 08 02 10", "01 00 02 00 01"), "90% charging");
   Eq("corsair headset that only answers as if behind a dongle", Dev(Hid1(0x1B1C, 0x0A3D, 3, 0xFF42, 64), null, "02 08 02 0f", "01 00 02 05", "02 09 02 0f", "01 01 02 00 84 03", "02 09 02 10", "01 01 02 00 02"), "90%");
   Alone("a wired corsair keyboard", Hid1(0x1B1C, 0x1B2D, 1, 0xFF42, 65)); Alone("another channel of the same corsair dongle", Hid1(0x1B1C, 0x1BDC, 2, 0xFF42, 65)); }
+
+ static void CorsairNameTests() {
+  var any = Hid1(0x1B1C, 0x1BDC, 1, 0xFF42, 65); const string link = "00 08 02 36", level = "00 09 02 0f", power = "00 09 02 10", product = "00 09 02 12";
+  Func<string[], string[]> on = more => new[] { link, "00 00 02 00 02", level, "00 01 02 00 ac 03", power, "00 01 02 00 02" }.Concat(more).ToArray();
+  Eq("corsair shared dongle, level with a name", Dev(any, null, on(new[] { product, "00 01 02 00 f1 1b" })), "94%"); Eq("corsair shared dongle, the name", who, "1b1c-1bf1 Corsair M75 Wireless Mouse");
+  Eq("corsair names, only these are asked", string.Join("|", sent.Distinct()), string.Join("|", link, level, power, product));
+  Dev(any, null, on(new[] { product, "00 01 02 00 ab 1b" })); Eq("corsair keyboard on a shared dongle", who, "1b1c-1bab Corsair K100 Air Wireless Keyboard");
+  Dev(any, null, on(new[] { product, "00 01 02 00 08 2b" })); Eq("corsair, second number of the same mouse", who, "1b1c-1bf1 Corsair M75 Wireless Mouse");
+  Dev(any, null, on(new[] { product, "00 01 02 00 fb 1b" })); Eq("corsair, a mouse only known by its number", who, "1b1c-1bfb Corsair M55 Wireless Mouse");
+  const string plain = "1b1c-1bdc-1 Corsair wireless device Other";
+  Eq("corsair, unknown number still has a level", Dev(any, null, on(new[] { product, "00 01 02 00 99 2b" })), "94%"); Eq("corsair, unknown number has no name", who, plain);
+  Eq("corsair, no such property still has a level", Dev(any, null, on(new[] { product, "00 01 02 05 f1 1b" })), "94%"); Eq("corsair, a refusal is not a name", who, plain);
+  Dev(any, null, on(new string[0])); Eq("corsair, silence is not a name", who, plain); Dev(any, null, on(new[] { product, "short 00 01 02 00" })); Eq("corsair, a short name reply", who, plain);
+  Dev(any, null, on(new[] { product, "00 01 02 00 ac 03", product, "00 01 02 00 f1 1b" })); Eq("corsair, someone else's answer before the name", who, "1b1c-1bf1 Corsair M75 Wireless Mouse");
+  Dev(any, null, on(new[] { product, "00 02 02 00 f1 1b" })); Eq("corsair, another place's name", who, plain);
+  Eq("corsair two on one dongle", Dev(any, null, link, "00 00 02 00 06", level, "00 01 02 00 ac 03", product, "00 01 02 00 f1 1b", "00 0a 02 0f", "00 02 02 00 f4 01", "00 0a 02 12", "00 02 02 00 ab 1b"), "94%, 50%"); Eq("corsair two on one dongle, names", who, "1b1c-1bf1 Corsair M75 Wireless Mouse, 1b1c-1bab Corsair K100 Air Wireless Keyboard");
+  Eq("corsair, known by name after a restart", Dev(any, "1b1c-1bf1", on(new[] { product, "00 01 02 00 f1 1b" })).Split(',')[0], "94%"); Eq("corsair, found under its own key", who.StartsWith("1b1c-1bf1 "), true);
+  remember = true; try {
+   Eq("corsair, switched off later", Dev(any, "1b1c-1bf1", link, "00 00 02 00 00").Split(',')[0], "off"); Eq("corsair, still named when off", who.StartsWith("1b1c-1bf1 Corsair M75 Wireless Mouse"), true);
+   Dev(any, null, on(new string[0])); Eq("corsair, keeps its name when it does not say", who, "1b1c-1bf1 Corsair M75 Wireless Mouse");
+   Dev(any, null, on(new[] { product, "00 01 02 00 b2 1b" })); Eq("corsair, another mouse in the same place", who, "1b1c-1bb2 Corsair Darkstar Wireless Mouse");
+   Dev(any, null, on(new[] { product, "00 01 02 00 99 2b" })); Eq("corsair, an unknown one in the same place", who, plain);
+   Dev(any, null, on(new[] { product, "00 01 02 00 f1 1b" })); Dev(any, null, on(new[] { product, "00 01 02 05" })); Eq("corsair, one that will not say in the same place", who, plain); }
+  finally { remember = false; }
+  Dev(Hid1(0x1B1C, 0x1B7F, 1, 0xFF42, 65), null, on(new[] { product, "00 01 02 00 f1 1b" })); Eq("corsair, a mouse with its own dongle is not asked who it is", sent.Contains(product), false); }
+
+ static HidInfo Part(int col, int page, string receiver = "8&2a1b3c&0") { var d = Hid1(0x0B05, 0x1ACE, 2, page, 64); d.Path = "\\\\?\\hid#vid_0b05&pid_1ace&mi_02&col0" + col + "#" + receiver + "&000" + col + "#{x}"; return d; }
+ static HidInfo[] Omni(string receiver = "8&2a1b3c&0") { return new[] { Part(1, 0xFF02, receiver), Part(2, 0xFF00, receiver), Part(3, 0xFF01, receiver) }; }
+ static void AsusPairTests() {
+  const string list = "01 a0 00", mouse = "03 12 07", key = "02 12 01", falchion = "01 a0 00 01 00 06 1b 02 04", both = "01 a0 00 02 00 85 1a 02 04 18 1b 03 04";
+  Eq("asus keyboard on the shared receiver", Dev(Omni(), null, list, falchion, key, "02 12 01 00 00 00 08 00 00 00 00 50"), "80%"); Eq("asus keyboard on the shared receiver, the name", who, "0b05-1b04 ASUS ROG Falchion RX Low Profile Keyboard"); Eq("asus receiver without a mouse, the mouse is not asked", sent.Contains(mouse), false);
+  Eq("asus receiver with both", Dev(Omni(), null, list, both, key, "02 12 01 00 00 00 40 00 00 01", mouse, "03 12 07 00 00 32"), "50%, 64% charging"); Eq("asus receiver with both, names", who, "0b05-1b16 ASUS ROG Keris II Ace Mouse, 0b05-1a85 ASUS ROG Azoth Keyboard");
+  Eq("asus receiver, nothing else is sent", string.Join("|", sent.OrderBy(x => x)), string.Join("|", list, key, mouse));
+  Eq("asus receiver, both asleep", Dev(Omni(), null, list, both, key, "02 ff aa", mouse, "03 ff aa"), "not listed"); Eq("asus receiver, a known keyboard asleep", Dev(Omni(), "0b05-1a85", list, both, key, "02 ff aa"), "none"); Eq("asus receiver, only the keyboard was asked", sent.Contains(mouse), false);
+  Eq("asus keyboard, short reply", Dev(Omni(), null, list, both, key, "short 02 12 01 00 00 00 40"), "not listed"); Eq("asus keyboard, impossible level", Dev(Omni(), null, list, both, key, "02 12 01 00 00 00 c8"), "not listed");
+  Eq("asus receiver, unknown keyboard", Dev(Omni(), null, list, "01 a0 00 01 00 99 1f 02 04", key, "02 12 01 00 00 00 40"), "not listed"); Eq("asus receiver, an unknown keyboard is not asked", sent.Contains(key), false);
+  Eq("asus receiver, unknown mouse", Dev(Omni(), null, list, "01 a0 00 01 00 99 1f 03 04", mouse, "03 12 07 00 00 32"), "50%"); Eq("asus receiver, unknown mouse has no name", who, "0b05-1ace ASUS ROG mouse Mouse");
+  foreach (var no in new[] { Tuple.Create("refused", "01 ff aa"), Tuple.Create("short", "short 01 a0 00 01 00"), Tuple.Create("wrong", "01 a1 00 01 00 85 1a 02 04"), Tuple.Create("empty", "01 a0 00 00 00") }) {
+   Eq("asus list " + no.Item1 + ", the mouse still has a level", Dev(Omni(), null, list, no.Item2, mouse, "03 12 07 00 00 32", key, "02 12 01 00 00 00 40"), "50%"); Eq("asus list " + no.Item1 + ", no name and no keyboard", who + sent.Contains(key), "0b05-1ace ASUS ROG mouse MouseFalse"); }
+  // Two receivers, one with each device: the mouse is only asked on the one that lists it.
+  Eq("asus, two receivers", Dev(Omni().Concat(Omni("8&77aa11&0")).ToArray(), null, list, falchion, list, "01 a0 00 01 00 18 1b 03 04", mouse, "03 12 07 00 00 32", key, "02 12 01 00 00 00 08 00 00 00 00 50"), "50%, 80%"); Eq("asus, two receivers, each part is matched to its own list", string.Join(" ", touched.Select(t => t.Split('#')[1].Substring(24) + "/" + t.Split('#')[2].Substring(2, 6))), "col01/2a1b3c col01/77aa11 col03/77aa11 col02/2a1b3c");
+  remember = true; try { Eq("asus list, busy later", Dev(Omni(), null, key, "02 12 01 00 00 00 08 00 00 00 00 50"), "80%"); Eq("asus list, busy later, same name", who, "0b05-1b04 ASUS ROG Falchion RX Low Profile Keyboard"); Eq("asus list, refused later", Dev(Omni(), null, list, "01 ff aa", key, "02 12 01 00 00 00 08 00 00 00 00 50"), "80%"); Eq("asus list, cut short later", Dev(Omni(), null, list, "short 01 a0 00 01 00", key, "02 12 01 00 00 00 08 00 00 00 00 50"), "80%"); } finally { remember = false; }
+  var cable = Hid1(0x0B05, 0x1B16, 0, 0xFF01, 65); Eq("asus, the same mouse on its cable", Dev(cable, null, "00 12 07", "00 12 07 00 00 4c 00 00 65 00 01"), "76% charging"); Eq("asus, the same key on its cable", who, "0b05-1b16 ASUS ROG Keris II Ace Mouse"); }
 
  static void AsusTests() {
   var mouse = Hid1(0x0B05, 0x1A94, 0, 0xFF01, 65); const string ask = "00 12 07", key = "00 12 01";
