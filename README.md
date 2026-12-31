@@ -1,9 +1,10 @@
 <p align="center"><img src="docs/logo.png" width="96" alt=""></p>
 <h1 align="center">GearJuice</h1>
-<p align="center">See the battery of your wireless mouse, keyboard, headset and controller, and about how long each will last. Don't run dry.</p>
+<p align="center"><b>Juice stats for your wireless gear</b></p>
+<p align="center">See the battery of your wireless mouse, keyboard, headset and controller, and about how long each will last.</p>
 <p align="center"><a href="https://github.com/jrandall99/battery-tray/releases/latest/download/GearJuice.exe"><b>Download for Windows 10 and 11</b></a></p>
 
-![GearJuice showing a mouse, keyboard and headset in its window, next to the clock and as a desktop widget](docs/overview.png)
+![GearJuice. Don't run dry. A mouse, keyboard and headset with their batteries and time left, on the Devices page, in the desktop widget and in the taskbar strip](docs/overview.png)
 
 - Finds your devices by itself and works without the makers' own apps running.
 - Keeps a history of each device, with charging shown, and estimates the time left.
