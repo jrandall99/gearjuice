@@ -1,57 +1,76 @@
-# Battery Tray
+<p align="center"><img src="docs/logo.png" width="96" alt=""></p>
+<h1 align="center">Battery Tray</h1>
+<p align="center">See the battery of your wireless mouse, keyboard, headset and controller next to the Windows clock.</p>
+<p align="center"><a href="https://github.com/jrandall99/battery-tray/releases/latest/download/BatteryTray.exe"><b>Download for Windows 10 and 11</b></a></p>
 
-Shows the battery level of your wireless mouse, keyboard, headset and controller as icons next to the Windows clock.
+![Battery Tray showing a mouse, keyboard and headset in its window, next to the clock and as a desktop widget](docs/overview.png)
 
-It finds your devices by itself and asks them directly, so there is no setup, no account and no internet connection.
+- Finds your devices by itself. No setup, no account, no internet connection.
+- Works without the makers' own apps running.
+- Icons appear and disappear as devices are switched on and off.
+- Free, open source and one small file.
 
-## What it can read
+## Install
 
-There is no standard way for wireless gear to report its battery, so it depends on the brand:
+1. [Download BatteryTray.exe](https://github.com/jrandall99/battery-tray/releases/latest/download/BatteryTray.exe).
+2. Move it out of Downloads to a folder where it can stay, such as Documents. There is no installer: the app is that one file.
+3. Double click it. Windows will probably say **Windows protected your PC**, because the app is new and not signed with a paid certificate. Choose **More info**, then **Run anyway**. If you would rather not, you can [build it yourself](#build-it-yourself) from the code here.
+4. The window opens and lists what it found. Switch your devices on if they are missing.
 
-- **Logitech** mice, keyboards and many headsets: these describe themselves, so most models should work
-- **Razer** mice and keyboards: one shared request, so many models should work
-- **SteelSeries, HyperX and Corsair**: known models
-- **PlayStation and Xbox** controllers. Windows only gives a rough level for Xbox. PlayStation pads on Bluetooth only share their battery while Steam or a game is using them, so use a cable otherwise
-- **Bluetooth** devices, when Windows knows their battery level
+It starts with Windows from then on. You can turn that off on the General page.
 
-Tested on real hardware so far: SteelSeries Aerox 5 Wireless, HyperX Alloy Rise 75 Wireless and Logitech PRO X 2 LIGHTSPEED. The rest is built from published information and still needs testing.
+If you do not see the icons, click the small arrow next to the clock and drag them out onto the taskbar.
 
-Anything else is listed on the Devices page as connected but unreadable. Those devices are never sent anything.
+**To update**, right click an icon and choose Exit, then replace the file with the new one. Your settings are kept.
 
-The app only ever asks questions and never changes a device's settings. For Logitech and Razer it asks any wireless looking device of that brand whether it has a battery, as there is no model list.
+**To remove it**, turn off Start with Windows on the General page, choose Exit, and delete the file. Settings are kept in the registry under `HKEY_CURRENT_USER\Software\BatteryTray`, which can be deleted too.
 
-## Device not showing its battery?
+## Which devices work
 
-Open the window, choose **Copy device report**, and open an issue with the report. It lists the model details needed to add support, without serial numbers or Bluetooth addresses.
+Wireless devices have no standard way to report their battery, so it depends on the brand.
 
-## Using it
+| Brand | What to expect |
+|---|---|
+| Logitech | Most wireless mice and keyboards, and many headsets |
+| Razer | Many wireless mice and keyboards |
+| SteelSeries, HyperX, Corsair | Known models |
+| Xbox controllers | A rough level only, as that is all Windows gives |
+| PlayStation controllers | On a cable. On Bluetooth, only while Steam or a game is using them |
+| Bluetooth devices | When Windows itself knows their battery level |
+
+Only three have been tested on real hardware so far: SteelSeries Aerox 5 Wireless, HyperX Alloy Rise 75 Wireless and Logitech PRO X 2 LIGHTSPEED. The rest is built from published information, so please say whether yours works.
+
+### My device is missing or has no battery
+
+1. Switch it on and wait about 30 seconds.
+2. Unplug its USB dongle and plug it back in.
+3. Still nothing? Open the window, choose **Copy device report**, and paste it into a [new issue](https://github.com/jrandall99/battery-tray/issues/new). It lists the model details needed to add support, without serial numbers or Bluetooth addresses.
+
+## Make it yours
 
 Left click an icon to open the window. Right click for a short menu.
 
-- **Devices**: everything found, what is off, and a switch for each taskbar icon. Devices can be renamed.
-- **Appearance**: light or dark, accent colour, icon style, % sign, battery colours and the levels that count as low.
+![The Appearance page in dark mode and the Devices page in light mode](docs/customise.png)
+
+- **Devices**: rename them, and choose which ones get an icon.
+- **Appearance**: light or dark, accent colour, icon style, % sign, battery colours, and what counts as low.
 - **Widget**: an optional desktop widget, as a list or a row, on the desktop or above other windows.
 - **General**: start with Windows, low battery alerts, how often to check, and what happens to the icon when a device is off.
 
-Icons come and go as devices are switched on and off. If a device is on but has no icon, unplug its USB dongle and plug it back in.
+## Is it safe for my devices and my PC?
 
-## Light on your PC and your batteries
-
-- Each check is a few tiny messages every 30 seconds, or every 5 minutes when nobody is using the PC, which leaves devices free to sleep. General has a gentler setting too.
-- A device that is off is only looked for through its USB dongle, every 12 seconds, so it uses none of its own battery.
+- It only asks questions and never changes a device's settings. Brands it does not know are never sent anything.
+- It checks every 30 seconds, or every 5 minutes when nobody is using the PC, which leaves devices free to sleep.
+- A device that is off is only looked for through its USB dongle, so that uses none of its own battery.
 - Measured on one PC: under 0.1% of a single processor core, and about 35 MB of memory, or about 100 MB with the widget or window open.
 
-## Build
+## Build it yourself
 
 Needs 64-bit Windows 10 or 11. The compiler is already included in Windows.
 
     powershell -ExecutionPolicy Bypass -File build.ps1
 
-Then run `BatteryTray.exe`. The first run opens the window and turns on Start with Windows, which you can switch off again. Add `-Test` to the build command to run the checks against simulated devices.
-
-## Removing it
-
-Turn off Start with Windows on the General page, choose Exit, then delete the file. Settings are kept in the registry under `HKEY_CURRENT_USER\Software\BatteryTray`, which can be deleted too.
+This makes `BatteryTray.exe` in the same folder. Add `-Test` to run the checks against simulated devices instead.
 
 ## Credits
 
@@ -63,4 +82,4 @@ How each device reports its battery was learned from these projects. The code he
 - [OpenRazer](https://github.com/openrazer/openrazer) (Razer)
 - [Solaar](https://github.com/pwr-Solaar/Solaar) and a [proposed Linux driver](https://lwn.net/Articles/1093805/) (Logitech)
 
-This is an unofficial project, not connected to any of the brands named here.
+This is an unofficial project, not connected to any of the brands named here. [MIT licence](LICENSE).
