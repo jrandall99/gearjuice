@@ -23,16 +23,27 @@ static class Room
 
     // The left edge for something this wide: next to the clock's icons on their left, else on their right, else in the biggest space.
     // Null when it fits nowhere. usual is where the clock's icons start according to Windows, for taskbars that say nothing more.
-    public static int? Place(List<Span> taken, int left, int right, int usual, int need, int gap)
+    // side remembers which of the three it was (0 is not chosen yet). It stays there while it fits, so a device going on or off does not move it.
+    // A new side has to fit full, the width with every device on, if any does.
+    public static int? Place(List<Span> taken, int left, int right, int usual, int need, int full, int gap, ref int side)
     {
         int trayFrom = usual, trayTo = right; var tray = taken.Where(s => s.Tray).ToList();
         if (tray.Count > 0) { trayFrom = tray.Min(s => s.From); trayTo = tray.Max(s => s.To); }
         var free = new List<Span>(); int at = left;
         foreach (var s in taken.Where(s => !s.Tray).Concat(new[] { new Span { From = trayFrom, To = trayTo } }).OrderBy(s => s.From)) { if (s.From > at) free.Add(new Span { From = at, To = s.From }); at = Math.Max(at, s.To); }
         if (at < right) free.Add(new Span { From = at, To = right });
-        free = free.Where(s => s.Width >= need + gap * 2).ToList(); if (free.Count == 0) return null;
-        foreach (var s in free) if (s.To == trayFrom) return trayFrom - gap - need;
-        foreach (var s in free) if (s.From == trayTo && s.Width >= need + gap * 5) return trayTo + gap * 4;
-        var best = free.OrderByDescending(s => s.Width).First(); return best.From >= trayTo ? best.From + gap : best.To - gap - need;
+        int? x = side == 0 ? null : On(side, free, trayFrom, trayTo, need, need, gap); if (x != null) return x;
+        foreach (int room in new[] { Math.Max(need, full), need })
+            for (int n = 1; n <= 3; n++) { x = On(n, free, trayFrom, trayTo, need, room, gap); if (x != null) { side = n; return x; } }
+        return null;
+    }
+
+    static int? On(int side, List<Span> free, int trayFrom, int trayTo, int need, int room, int gap)
+    {
+        var fits = free.Where(s => s.Width >= room + gap * 2).OrderByDescending(s => s.Width).ToList();
+        if (side == 1) return fits.Any(s => s.To == trayFrom) ? trayFrom - gap - need : (int?)null;
+        if (side == 2) return fits.Any(s => s.From == trayTo && s.Width >= room + gap * 5) ? trayTo + gap * 4 : (int?)null;
+        if (fits.Count == 0) return null;
+        return fits[0].From >= trayTo ? fits[0].From + gap : fits[0].To - gap - need;
     }
 }

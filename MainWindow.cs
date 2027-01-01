@@ -354,7 +354,7 @@ class MainWindow : Window
         Row(c, "Level bar under the number", null, Toggle("StripBar"));
         Row(c, "Microphone", "Live or muted. Click it to switch. It never listens.", Toggle("StripMic"));
         Row(c, "Background", "Keeps it readable on a see-through taskbar", Toggle("StripBack"));
-        Row(c, "Position", Strip.NoRoom && show > 0 ? "There is no empty space for this style. Try Ring or Compact, or drag it somewhere yourself." : "It finds an empty space by itself. Drag it to put it somewhere else.", Button("Automatic", () => Settings.Set("StripX", int.MinValue)));
+        Row(c, "Position", Strip.NoRoom && show > 0 ? "There is no empty space for this style. Try Ring or Compact, or drag it somewhere yourself." : "It finds an empty space by itself. Drag it to put it somewhere else.", Button("Automatic", () => { Settings.Save("StripSide", 0); Settings.Set("StripX", int.MinValue); }));
 
         c = Card("Icons by the clock");
         preview = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };

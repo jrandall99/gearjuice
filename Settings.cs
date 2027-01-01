@@ -47,7 +47,7 @@ static class Settings
         { "StripStyle", new[] { 0, 0, 3 } }, { "StripBack", new[] { 1, 0, 1 } }, { "StripSign", new[] { 1, 0, 1 } }, { "StripTime", new[] { 0, 0, 1 } }, { "StripBar", new[] { 0, 0, 1 } }, { "StripMic", new[] { 0, 0, 1 } },
         { "Overlay", new[] { 0, 0, 2 } }, { "OverlayCorner", new[] { 1, 0, 3 } }, { "OverlayKey", new[] { 0, 0, 1 } }, // off, when low, always
         { "AlertAgain", new[] { 1, 0, 1 } }, { "AlertHour", new[] { 1, 0, 1 } }, { "AlertFull", new[] { 0, 0, 1 } },
-        { "StripX", new[] { int.MinValue, int.MinValue, int.MaxValue } },
+        { "StripX", new[] { int.MinValue, int.MinValue, int.MaxValue } }, { "StripSide", new[] { 0, 0, 3 } }, // where it was dragged to, else the side it chose (see Room)
         { "HistoryRange", new[] { 0, 0, 2 } },   // a day, a week, a month
         { "LowAt", new[] { 30, 5, 60 } }, { "CriticalAt", new[] { 15, 1, 50 } },
         { "WhenOff", new[] { 0, 0, 1 } },        // hide the icon, keep it in grey

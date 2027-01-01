@@ -34,7 +34,7 @@ class Strip : Window
     readonly IntPtr hook;
     IntPtr handle;
     int grabbedAt, grabbedLeft, shownAt; bool grabbed, dragged, any, looking;
-    List<Room.Span> taken = new List<Room.Span>(); DateTime looked;
+    List<Room.Span> taken = new List<Room.Span>(); DateTime looked, moved; int full = 1, shown = 1; // devices that could show, and that do
 
     public Strip(Engine engine, Action open, System.Windows.Forms.ContextMenuStrip menu)
     {
@@ -55,7 +55,7 @@ class Strip : Window
         LostMouseCapture += (s, e) => grabbed = false;
         MouseRightButtonUp += (s, e) => menu.Show(System.Windows.Forms.Cursor.Position);
         // Clicking the taskbar puts it in front of the strip, and a full-screen game covers it. Both change the active window.
-        switched = (a, b, c, d, f, g, h) => Dispatcher.BeginInvoke(new Action(() => { Follow(); Search(10); })); // an app opening or closing also moves the buttons
+        switched = (a, b, c, d, f, g, h) => Dispatcher.BeginInvoke(new Action(() => { moved = DateTime.UtcNow; Follow(); })); // an app opening or closing also moves the buttons
         hook = SetWinEventHook(3, 3, IntPtr.Zero, switched, 0, 0, 0);
         Closed += (s, e) => UnhookWinEvent(hook);
     }
@@ -92,14 +92,21 @@ class Strip : Window
     {
         if (handle == IntPtr.Zero) return;
         IntPtr bar; Box at; int right;
-        Search(120);
+        // The buttons slide for a moment after an app opens or closes, so they are read once they have settled.
+        if (moved > looked && (DateTime.UtcNow - moved).TotalSeconds >= 1) Search(5); else Search(120);
         bool found = Taskbar(out bar, out at, out right), show = any && found && Knows(Settings.Get("StripX"), looked != DateTime.MinValue, looking, taken.Count) && Uncovered(bar, at);
         int w = (int)Math.Ceiling(ActualWidth * Scale), h = (int)Math.Ceiling(ActualHeight * Scale), own = Settings.Get("StripX"); int? x = null;
-        if (show) x = own != int.MinValue ? Math.Max(at.Left, Math.Min(own, at.Right - w)) : Room.Place(taken, at.Left, at.Right, right, w, (int)(6 * Scale));
+        if (show) x = own != int.MinValue ? Math.Max(at.Left, Math.Min(own, at.Right - w)) : Place(at, right, w);
         NoRoom = show && x == null;
         if (x == null) { if (Visibility == Visibility.Visible) Visibility = Visibility.Hidden; return; }
         if (Visibility != Visibility.Visible) Visibility = Visibility.Visible;
         shownAt = x.Value; SetWindowPos(handle, new IntPtr(-1), shownAt, at.Top + (at.H - h) / 2, 0, 0, 0x11); // same size, no focus
+    }
+
+    int? Place(Box at, int right, int w)
+    {
+        int was = Settings.Get("StripSide"), side = was; var x = Room.Place(taken, at.Left, at.Right, right, w, w * full / shown, (int)(6 * Scale), ref side);
+        if (side != was) Settings.Save("StripSide", side); return x;
     }
 
     public static bool NoRoom; // for the settings page
@@ -125,7 +132,7 @@ class Strip : Window
             Card.Attach((FrameworkElement)row.Children[row.Children.Count - 1], () => Card.Make(d, DateTime.UtcNow));
         }
         if (Settings.On("StripMic") && Mic.Live != null) { var m = Microphone(Mic.Live.Value, light); m.ToolTip = Mic.Live.Value ? "Microphone is on. Click to mute." : "Microphone is muted. Click to turn it on."; Put(row, m, style); mic = m; } else mic = null;
-        any = row.Children.Count > 0;
+        any = row.Children.Count > 0; shown = Math.Max(1, row.Children.Count); full = Math.Max(shown, engine.Devices.Count(d => d.Show) + (mic != null ? 1 : 0));
         // Fully see-through areas let clicks fall through to the taskbar, so the background is never quite empty.
         box.Background = new SolidColorBrush(!Settings.On("StripBack") ? Color.FromArgb(1, 0, 0, 0) : light ? Color.FromArgb(205, 247, 247, 245) : Color.FromArgb(205, 23, 24, 28));
         box.Padding = new Thickness(4, 3, 4, 3); box.Child = row;

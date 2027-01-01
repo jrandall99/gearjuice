@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("GearJuice")]
 [assembly: AssemblyProduct("GearJuice")]
-[assembly: AssemblyVersion("4.1.0.0")]
+[assembly: AssemblyVersion("4.2.0.0")]
 
 class TrayApp : Form
 {
